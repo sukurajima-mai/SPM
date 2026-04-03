@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% block title %}企业工作台{% endblock %}
+
+{% block content %}
+<h5 class="fw-bold mb-4">&#x1F3E0; 企业工作台</h5>
+
+<div class="row g-3 mb-4">
+  <div class="col-md-4">
+    <div class="card border-primary">
+      <div class="card-body">
+        <div class="text-muted small">单位名称</div>
+        <div class="fw-bold fs-6 mt-1">{{ user.enterprise_name }}</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="card border-success">
+      <div class="card-body">
+        <div class="text-muted small">所在城市</div>
+        <div class="fw-bold fs-6 mt-1">{{ user.enterprise_city }}</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="card border-info">
+      <div class="card-body">
+        <div class="text-muted small">建档期在职人数</div>
+        <div class="fw-bold fs-6 mt-1">{{ user.registered_employees }} 人</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="row g-4">
+  <div class="col-md-7">
+    <div class="card">
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <span class="fw-semibold">最近报表</span>
+        <a href="{{ url_for('enterprise.reports') }}" class="btn btn-sm btn-outline-primary">全部记录</a>
+      </div>
+      <div class="card-body p-0">
+        {% if reports %}
+        <table class="table table-hover mb-0">
+          <thead><tr><th>调查期</th><th>建档期人数</th><th>调查期人数</th><th>状态</th></tr></thead>
+          <tbody>
+          {% for r in reports %}
+          <tr>
+            <td>{{ r.period_name }}</td>
+            <td>{{ r.employees_on_record }}</td>
+            <td>{{ r.employees_current }}</td>
+            <td>
+              {% set s = r.status %}
+              {% if s == 'draft' %}<span class="badge bg-secondary">草稿</span>
+              {% elif s == 'submitted' %}<span class="badge bg-warning text-dark">待市审</span>
+              {% elif s == 'city_approved' %}<span class="badge bg-primary">待省审</span>
+              {% elif s == 'rejected' %}<span class="badge bg-danger">已退回</span>
+              {% elif s == 'province_approved' %}<span class="badge bg-success">已通过</span>
+              {% else %}<span class="badge bg-light text-dark">{{ s }}</span>{% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+        {% else %}
+        <p class="text-muted p-3 mb-0">暂无报表记录</p>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <div class="col-md-5">
+    <div class="card">
+      <div class="card-header fw-semibold">&#x1F4E2; 最新通知</div>
+      <div class="card-body">
+        {% if notices %}
+        {% for n in notices %}
+        <div class="mb-3 pb-3 border-bottom">
+          <div class="fw-semibold small">{{ n.title }}</div>
+          <div class="text-muted small mt-1" style="white-space:pre-wrap">{{ n.content[:100] }}{% if n.content|length > 100 %}…{% endif %}</div>
+          <div class="text-muted" style="font-size:.75em">{{ n.published_at }}</div>
+        </div>
+        {% endfor %}
+        {% else %}
+        <p class="text-muted small">暂无通知</p>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="card mt-3">
+      <div class="card-body text-center">
+        <a href="{{ url_for('enterprise.submit') }}" class="btn btn-primary w-100">
+          &#x1F4DD; 填报本期数据
+        </a>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}登录 — 云南省企业就业失业数据采集系统{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center mt-5">
+  <div class="col-md-4">
+    <div class="card shadow-sm">
+      <div class="card-body p-4">
+        <h4 class="text-center mb-1 fw-bold text-primary">云南省企业就业失业数据采集系统</h4>
+        <p class="text-center text-muted small mb-4">企业填报 · 市局审核 · 省局汇总</p>
+
+        <form method="post">
+          <div class="mb-3">
+            <label class="form-label">用户名</label>
+            <input type="text" name="username" class="form-control" placeholder="请输入用户名" required autofocus>
+          </div>
+          <div class="mb-3">
+            <label class="form-label">密码</label>
+            <input type="password" name="password" class="form-control" placeholder="请输入密码" required>
+          </div>
+          <button type="submit" class="btn btn-primary w-100">登 录</button>
+        </form>
+
+        <hr class="my-4">
+        <p class="text-muted small mb-2">演示账号（密码均为 123456）：</p>
+        <table class="table table-sm table-bordered small">
+          <thead class="table-light"><tr><th>角色</th><th>账号</th><th>说明</th></tr></thead>
+          <tbody>
+            <tr><td>企业</td><td>ybyao</td><td>云南白药 · 昆明</td></tr>
+            <tr><td>企业</td><td>yxtobacco</td><td>玉溪红塔 · 玉溪</td></tr>
+            <tr><td>市级</td><td>km_admin</td><td>昆明市审核员</td></tr>
+            <tr><td>市级</td><td>yx_admin</td><td>玉溪市审核员</td></tr>
+            <tr><td>省级</td><td>yn_province</td><td>省局管理员</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

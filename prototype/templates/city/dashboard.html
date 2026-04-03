@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% block title %}市级审核工作台{% endblock %}
+
+{% block content %}
+<h5 class="fw-bold mb-4">&#x1F3D9; {{ user.city }}市 — 待审核报表</h5>
+
+<div class="row g-3 mb-4">
+  <div class="col-md-3">
+    <div class="card text-center border-warning">
+      <div class="card-body py-3">
+        <div class="fs-3 fw-bold text-warning">{{ pending | length }}</div>
+        <div class="text-muted small">待审核</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-3">
+    <div class="card text-center border-info">
+      <div class="card-body py-3">
+        <div class="fs-3 fw-bold text-info">{{ notices | length }}</div>
+        <div class="text-muted small">待办通知</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header fw-semibold">待审核报表列表</div>
+  <div class="card-body p-0">
+    {% if pending %}
+    <table class="table table-hover mb-0">
+      <thead>
+        <tr>
+          <th>企业名称</th>
+          <th>行业</th>
+          <th>调查期</th>
+          <th>建档期人数</th>
+          <th>调查期人数</th>
+          <th>减少类型</th>
+          <th>提交时间</th>
+          <th>操作</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for r in pending %}
+      <tr>
+        <td>{{ r.enterprise_name }}</td>
+        <td><span class="badge bg-secondary">{{ r.industry }}</span></td>
+        <td>{{ r.period_name }}</td>
+        <td>{{ r.employees_on_record }}</td>
+        <td>
+          {{ r.employees_current }}
+          {% if r.employees_current < r.employees_on_record %}
+          <span class="text-danger ms-1" title="人数减少">&#x25BC;</span>
+          {% endif %}
+        </td>
+        <td>{{ r.reason_type or '—' }}</td>
+        <td class="text-muted small">{{ r.submitted_at }}</td>
+        <td>
+          <a href="{{ url_for('city.report_detail', report_id=r.id) }}"
+             class="btn btn-sm btn-outline-primary">审核</a>
+        </td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="text-muted p-4 mb-0 text-center">&#x2705; 暂无待审核报表</p>
+    {% endif %}
+  </div>
+</div>
+
+{% if notices %}
+<div class="card mt-4">
+  <div class="card-header fw-semibold">&#x1F4E2; 通知</div>
+  <div class="card-body">
+    {% for n in notices %}
+    <div class="mb-3 {% if not loop.last %}pb-3 border-bottom{% endif %}">
+      <div class="fw-semibold">{{ n.title }}</div>
+      <div class="text-muted small mt-1" style="white-space:pre-wrap">{{ n.content }}</div>
+      <div class="text-muted mt-1" style="font-size:.75em">{{ n.published_at }}</div>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+{% endif %}
+{% endblock %}

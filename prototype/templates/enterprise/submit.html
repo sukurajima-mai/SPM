@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% block title %}数据填报{% endblock %}
+
+{% block content %}
+<h5 class="fw-bold mb-4">&#x1F4DD; 数据填报</h5>
+
+{% if not periods %}
+<div class="alert alert-info">当前没有开放的调查期，无法提交数据。</div>
+{% else %}
+<div class="card" style="max-width:640px">
+  <div class="card-body p-4">
+    <form method="post" id="submitForm">
+      <div class="mb-3">
+        <label class="form-label fw-semibold">选择调查期 <span class="text-danger">*</span></label>
+        <select name="period_id" class="form-select" required>
+          <option value="">— 请选择 —</option>
+          {% for p in periods %}
+          <option value="{{ p.id }}">
+            {{ p.name }}
+            （{{ p.start_date }} ~ {{ p.end_date }}）
+          </option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="mb-3">
+        <label class="form-label fw-semibold">建档期在职人数</label>
+        <input type="number" class="form-control" value="{{ user.registered_employees }}" disabled>
+        <div class="form-text">以企业备案数据为准，不可修改</div>
+      </div>
+
+      <div class="mb-3">
+        <label class="form-label fw-semibold">调查期在职人数 <span class="text-danger">*</span></label>
+        <input type="number" name="employees_current" id="empCurrent"
+               class="form-control" min="0" required placeholder="填写本期实际在职人数">
+      </div>
+
+      <div id="reasonSection" class="d-none">
+        <div class="alert alert-warning small py-2 mb-3">
+          &#9888; 调查期人数少于建档期人数，须填写减少原因
+        </div>
+        <div class="mb-3">
+          <label class="form-label fw-semibold">就业人数减少类型 <span class="text-danger">*</span></label>
+          <select name="reason_type" id="reasonType" class="form-select">
+            <option value="">— 请选择 —</option>
+            <option value="自然减员">自然减员（退休、死亡等）</option>
+            <option value="经济性裁员">经济性裁员</option>
+            <option value="合同到期">劳动合同到期未续签</option>
+            <option value="企业关闭">企业关闭/停产</option>
+            <option value="其他">其他原因</option>
+          </select>
+        </div>
+        <div class="mb-3">
+          <label class="form-label fw-semibold">减少原因说明 <span class="text-danger">*</span></label>
+          <textarea name="reason" id="reasonText" class="form-control" rows="3"
+                    placeholder="请简述人数减少的具体原因"></textarea>
+        </div>
+      </div>
+
+      <button type="submit" class="btn btn-primary w-100">提 交</button>
+    </form>
+  </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+const empCurrent  = document.getElementById('empCurrent');
+const reasonSec   = document.getElementById('reasonSection');
+const reasonType  = document.getElementById('reasonType');
+const reasonText  = document.getElementById('reasonText');
+const threshold   = {{ user.registered_employees }};
+
+function toggle() {
+  const val = parseInt(empCurrent.value, 10);
+  const show = !isNaN(val) && val < threshold;
+  reasonSec.classList.toggle('d-none', !show);
+  reasonType.required = show;
+  reasonText.required = show;
+}
+empCurrent.addEventListener('input', toggle);
+</script>
+{% endblock %}

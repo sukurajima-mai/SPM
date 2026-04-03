@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% block title %}审核报表 #{{ report.id }}{% endblock %}
+
+{% block content %}
+<div class="d-flex align-items-center gap-2 mb-4">
+  <a href="{{ url_for('city.dashboard') }}" class="btn btn-sm btn-outline-secondary">&#x2190; 返回</a>
+  <h5 class="fw-bold mb-0">审核报表 #{{ report.id }}</h5>
+</div>
+
+<div class="row g-4">
+  <div class="col-md-7">
+    <div class="card">
+      <div class="card-header fw-semibold">报表详情</div>
+      <div class="card-body">
+        <table class="table table-sm">
+          <tr><th style="width:40%">企业名称</th><td>{{ report.enterprise_name }}</td></tr>
+          <tr><th>组织机构代码</th><td><code>{{ report.org_code }}</code></td></tr>
+          <tr><th>行业类别</th><td>{{ report.industry }}</td></tr>
+          <tr><th>所属城市</th><td>{{ report.city }}</td></tr>
+          <tr><th>调查期</th><td>{{ report.period_name }}</td></tr>
+          <tr><th>建档期在职人数</th><td><strong>{{ report.employees_on_record }} 人</strong></td></tr>
+          <tr>
+            <th>调查期在职人数</th>
+            <td>
+              <strong>{{ report.employees_current }} 人</strong>
+              {% set diff = report.employees_current - report.employees_on_record %}
+              {% if diff < 0 %}
+              <span class="text-danger ms-2">&#x25BC; {{ diff }} 人</span>
+              {% elif diff > 0 %}
+              <span class="text-success ms-2">&#x25B2; +{{ diff }} 人</span>
+              {% else %}
+              <span class="text-muted ms-2">持平</span>
+              {% endif %}
+            </td>
+          </tr>
+          {% if report.reason_type %}
+          <tr><th>减少类型</th><td>{{ report.reason_type }}</td></tr>
+          <tr><th>减少原因</th><td>{{ report.reason }}</td></tr>
+          {% endif %}
+          <tr><th>提交时间</th><td>{{ report.submitted_at }}</td></tr>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-md-5">
+    <div class="card">
+      <div class="card-header fw-semibold">审核操作</div>
+      <div class="card-body">
+        <form method="post" action="{{ url_for('city.review', report_id=report.id) }}">
+          <div class="mb-3">
+            <label class="form-label fw-semibold">审核意见</label>
+            <textarea name="comment" class="form-control" rows="4"
+                      placeholder="退回时必须填写意见，通过时可选填"></textarea>
+          </div>
+          <div class="d-grid gap-2">
+            <button type="submit" name="action" value="approve"
+                    class="btn btn-success"
+                    onclick="return confirm('确认审核通过该报表？')">
+              &#x2705; 审核通过
+            </button>
+            <button type="submit" name="action" value="reject"
+                    class="btn btn-danger"
+                    onclick="return checkReject(this.form)">
+              &#x274C; 退回修改
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function checkReject(form) {
+  const comment = form.comment.value.trim();
+  if (!comment) {
+    alert('退回操作必须填写审核意见！');
+    return false;
+  }
+  return confirm('确认退回该报表？');
+}
+</script>
+{% endblock %}

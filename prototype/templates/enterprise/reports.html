@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}我的报表{% endblock %}
+
+{% block content %}
+<h5 class="fw-bold mb-4">&#x1F4CB; 我的报表记录</h5>
+
+<div class="card">
+  <div class="card-body p-0">
+    {% if reports %}
+    <table class="table table-hover mb-0">
+      <thead>
+        <tr>
+          <th>调查期</th>
+          <th>建档期人数</th>
+          <th>调查期人数</th>
+          <th>减少类型</th>
+          <th>状态</th>
+          <th>市局意见</th>
+          <th>提交时间</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for r in reports %}
+      <tr>
+        <td>{{ r.period_name }}</td>
+        <td>{{ r.employees_on_record }}</td>
+        <td>
+          {{ r.employees_current }}
+          {% if r.employees_current < r.employees_on_record %}
+          <span class="badge bg-warning text-dark ms-1">&#x25BC;</span>
+          {% endif %}
+        </td>
+        <td>{{ r.reason_type or '—' }}</td>
+        <td>
+          {% set s = r.status %}
+          {% if s == 'draft' %}<span class="badge bg-secondary">草稿</span>
+          {% elif s == 'submitted' %}<span class="badge bg-warning text-dark">待市审</span>
+          {% elif s == 'city_approved' %}<span class="badge bg-primary">待省审</span>
+          {% elif s == 'rejected' %}<span class="badge bg-danger">已退回</span>
+          {% elif s == 'province_approved' %}<span class="badge bg-success">已通过</span>
+          {% else %}<span class="badge bg-light text-dark">{{ s }}</span>{% endif %}
+        </td>
+        <td class="text-muted small">{{ r.city_comment or '—' }}</td>
+        <td class="text-muted small">{{ r.submitted_at or '—' }}</td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="text-muted p-4 mb-0 text-center">暂无报表记录，请前往"数据填报"页面提交</p>
+    {% endif %}
+  </div>
+</div>
+
+{% if reports %}
+<div class="mt-3">
+  <a href="{{ url_for('enterprise.submit') }}" class="btn btn-primary">
+    &#x1F4DD; 新建填报
+  </a>
+</div>
+{% endif %}
+{% endblock %}

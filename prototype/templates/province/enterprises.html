@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}企业备案管理{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+  <h5 class="fw-bold mb-0">&#x1F3E2; 企业备案管理</h5>
+  <form method="get" class="d-flex gap-2">
+    <select name="city" class="form-select form-select-sm" style="width:140px">
+      <option value="">全部城市</option>
+      <option value="昆明" {% if filter_city=='昆明' %}selected{% endif %}>昆明</option>
+      <option value="曲靖" {% if filter_city=='曲靖' %}selected{% endif %}>曲靖</option>
+      <option value="玉溪" {% if filter_city=='玉溪' %}selected{% endif %}>玉溪</option>
+    </select>
+    <button type="submit" class="btn btn-sm btn-primary">筛选</button>
+    {% if filter_city %}<a href="{{ url_for('province.enterprises') }}" class="btn btn-sm btn-outline-secondary">重置</a>{% endif %}
+  </form>
+</div>
+
+<div class="card">
+  <div class="card-body p-0">
+    <table class="table table-hover mb-0">
+      <thead>
+        <tr>
+          <th>企业名称</th>
+          <th>组织机构代码</th>
+          <th>城市</th>
+          <th>行业</th>
+          <th>联系人</th>
+          <th>建档期在职人数</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for e in enterprises %}
+      <tr>
+        <td>{{ e.name }}</td>
+        <td><code>{{ e.org_code }}</code></td>
+        <td>{{ e.city }}</td>
+        <td><span class="badge bg-secondary">{{ e.industry }}</span></td>
+        <td>{{ e.contact }}</td>
+        <td>{{ e.registered_employees }} 人</td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+<div class="mt-2 text-muted small">共 {{ enterprises|length }} 家企业</div>
+{% endblock %}

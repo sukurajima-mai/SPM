@@ -1,8 +1,5 @@
-"""
-数据库层：Schema 初始化、种子数据、所有工具函数的底层实现。
-"""
+"""数据库层：Schema 初始化、种子数据、业务查询函数。"""
 import sqlite3
-import json
 import os
 from datetime import datetime
 
@@ -31,7 +28,7 @@ def init_db():
     CREATE TABLE IF NOT EXISTS survey_periods (
         id          INTEGER PRIMARY KEY,
         name        TEXT    NOT NULL,
-        period_type TEXT    NOT NULL,   -- monthly | bimonthly_first | bimonthly_second
+        period_type TEXT    NOT NULL,
         start_date  TEXT    NOT NULL,
         end_date    TEXT    NOT NULL,
         is_open     INTEGER DEFAULT 1,
@@ -52,7 +49,7 @@ def init_db():
         id            INTEGER PRIMARY KEY,
         username      TEXT    UNIQUE NOT NULL,
         password      TEXT    NOT NULL,
-        role          TEXT    NOT NULL,   -- enterprise | city | province
+        role          TEXT    NOT NULL,
         city          TEXT,
         enterprise_id INTEGER REFERENCES enterprises(id)
     );
@@ -66,9 +63,7 @@ def init_db():
         reason_type          TEXT,
         reason               TEXT,
         status               TEXT DEFAULT 'draft',
-            -- draft | submitted | city_approved | province_approved | rejected
         city_comment         TEXT,
-        province_comment     TEXT,
         submitted_at         TEXT,
         reviewed_at          TEXT
     );
@@ -77,7 +72,7 @@ def init_db():
         id             INTEGER PRIMARY KEY,
         title          TEXT NOT NULL,
         content        TEXT NOT NULL,
-        publisher_role TEXT NOT NULL,  -- province | city
+        publisher_role TEXT NOT NULL,
         publisher_city TEXT,
         published_at   TEXT DEFAULT (datetime('now','localtime')),
         is_deleted     INTEGER DEFAULT 0
@@ -94,7 +89,7 @@ def init_db():
     );
     """)
 
-    # ── 调查期 ──────────────────────────────────
+    # 调查期
     c.executemany(
         "INSERT INTO survey_periods (name, period_type, start_date, end_date, is_open) VALUES (?,?,?,?,?)",
         [
@@ -104,7 +99,7 @@ def init_db():
         ]
     )
 
-    # ── 企业 ────────────────────────────────────
+    # 企业
     c.executemany(
         "INSERT INTO enterprises (name, org_code, city, industry, contact, registered_employees) VALUES (?,?,?,?,?,?)",
         [
@@ -118,57 +113,47 @@ def init_db():
         ]
     )
 
-    # ── 用户 ────────────────────────────────────
+    # 用户
     c.executemany(
         "INSERT INTO users (username, password, role, city, enterprise_id) VALUES (?,?,?,?,?)",
         [
-            # 企业账号
-            ("ybyao",      "123456", "enterprise", None,   1),
-            ("yntongye",   "123456", "enterprise", None,   2),
-            ("kmsteel",    "123456", "enterprise", None,   3),
-            ("yninvest",   "123456", "enterprise", None,   4),
-            ("qjagro",     "123456", "enterprise", None,   5),
-            ("yxtobacco",  "123456", "enterprise", None,   6),
-            ("yxuni",      "123456", "enterprise", None,   7),
-            # 市级账号
-            ("km_admin",   "123456", "city",     "昆明", None),
-            ("qj_admin",   "123456", "city",     "曲靖", None),
-            ("yx_admin",   "123456", "city",     "玉溪", None),
-            # 省级账号
-            ("yn_province","123456", "province", None,   None),
+            ("ybyao",       "123456", "enterprise", None,   1),
+            ("yntongye",    "123456", "enterprise", None,   2),
+            ("kmsteel",     "123456", "enterprise", None,   3),
+            ("yninvest",    "123456", "enterprise", None,   4),
+            ("qjagro",      "123456", "enterprise", None,   5),
+            ("yxtobacco",   "123456", "enterprise", None,   6),
+            ("yxuni",       "123456", "enterprise", None,   7),
+            ("km_admin",    "123456", "city",       "昆明", None),
+            ("qj_admin",    "123456", "city",       "曲靖", None),
+            ("yx_admin",    "123456", "city",       "玉溪", None),
+            ("yn_province", "123456", "province",   None,   None),
         ]
     )
 
-    # ── 报表（3月调查期，period_id=3）──────────
+    # 报表种子数据（3月调查期 period_id=3）
     c.executemany(
         """INSERT INTO reports
            (enterprise_id, period_id, employees_on_record, employees_current,
             reason_type, reason, status, city_comment, submitted_at)
            VALUES (?,?,?,?,?,?,?,?,?)""",
         [
-            # 云南白药：已提交，等待市审
-            (1, 3, 1200, 1185, "自然减员", "退休人员15名", "submitted",
-             None, "2026-03-10 09:30:00"),
-            # 云南铜业：已通过市审
-            (2, 3, 3500, 3420, "经济性裁员", "订单减少导致裁员80人",
-             "city_approved", "数据核实无误，予以通过", "2026-03-08 14:00:00"),
-            # 昆明钢铁：草稿（未提交）
-            (3, 3, 2800, 2800, None, None, "draft", None, None),
-            # 玉溪红塔：已提交，等待市审
-            (6, 3, 5600, 5590, "自然减员", "退休10名",
-             "submitted", None, "2026-03-12 10:00:00"),
+            (1, 3, 1200, 1185, "自然减员",   "退休人员15名",        "submitted",     None,           "2026-03-10 09:30:00"),
+            (2, 3, 3500, 3420, "经济性裁员", "订单减少导致裁员80人", "city_approved", "数据核实无误，予以通过", "2026-03-08 14:00:00"),
+            (3, 3, 2800, 2800, None,         None,                  "draft",          None,           None),
+            (6, 3, 5600, 5590, "自然减员",   "退休10名",            "submitted",     None,           "2026-03-12 10:00:00"),
         ]
     )
 
-    # ── 通知 ────────────────────────────────────
+    # 通知
     c.executemany(
         "INSERT INTO notifications (title, content, publisher_role, publisher_city) VALUES (?,?,?,?)",
         [
             ("关于2026年3月调查期数据上报的通知",
-             "请各企业于2026年3月25日前完成本月就业数据填报，逾期将无法提交。省人社厅",
+             "请各企业于2026年3月25日前完成本月就业数据填报工作，逾期将无法提交。\n\n云南省人力资源和社会保障厅",
              "province", None),
             ("昆明市数据上报提醒",
-             "请昆明市辖区内企业尽快完成数据填报，截止日期3月25日，如有疑问请联系市局。",
+             "请昆明市辖区内各企业尽快完成3月数据填报，截止日期3月25日，如有疑问请联系市局业务科室。",
              "city", "昆明"),
         ]
     )
@@ -184,9 +169,11 @@ def init_db():
 def login(username: str, password: str) -> dict | None:
     conn = get_conn()
     row = conn.execute(
-        "SELECT u.*, e.name AS enterprise_name, e.city AS enterprise_city "
-        "FROM users u LEFT JOIN enterprises e ON u.enterprise_id = e.id "
-        "WHERE u.username=? AND u.password=?",
+        """SELECT u.*, e.name AS enterprise_name, e.city AS enterprise_city,
+                  e.registered_employees
+           FROM users u
+           LEFT JOIN enterprises e ON u.enterprise_id = e.id
+           WHERE u.username=? AND u.password=?""",
         (username, password)
     ).fetchone()
     conn.close()
@@ -194,72 +181,80 @@ def login(username: str, password: str) -> dict | None:
 
 
 # ─────────────────────────────────────────────
-# 企业端工具
+# 调查期
 # ─────────────────────────────────────────────
 
-def tool_view_survey_periods() -> str:
+def get_survey_periods() -> list[dict]:
+    conn = get_conn()
+    rows = conn.execute("SELECT * FROM survey_periods ORDER BY id DESC").fetchall()
+    conn.close()
+    return [dict(r) for r in rows]
+
+
+def get_open_periods() -> list[dict]:
     conn = get_conn()
     rows = conn.execute(
-        "SELECT * FROM survey_periods ORDER BY id"
+        "SELECT * FROM survey_periods WHERE is_open=1 ORDER BY id"
     ).fetchall()
     conn.close()
-    result = [dict(r) for r in rows]
-    for r in result:
-        r["is_open"] = bool(r["is_open"])
-    return json.dumps(result, ensure_ascii=False)
+    return [dict(r) for r in rows]
 
 
-def tool_view_my_reports(enterprise_id: int) -> str:
+def create_survey_period(name, period_type, start_date, end_date) -> dict:
+    conn = get_conn()
+    cur = conn.execute(
+        "INSERT INTO survey_periods (name, period_type, start_date, end_date, is_open) VALUES (?,?,?,?,1)",
+        (name, period_type, start_date, end_date)
+    )
+    conn.commit()
+    conn.close()
+    return {"id": cur.lastrowid, "name": name}
+
+
+# ─────────────────────────────────────────────
+# 企业端
+# ─────────────────────────────────────────────
+
+def get_my_reports(enterprise_id: int) -> list[dict]:
     conn = get_conn()
     rows = conn.execute(
-        """SELECT r.*, sp.name AS period_name, e.name AS enterprise_name
+        """SELECT r.*, sp.name AS period_name, sp.is_open
            FROM reports r
            JOIN survey_periods sp ON r.period_id = sp.id
-           JOIN enterprises e ON r.enterprise_id = e.id
-           WHERE r.enterprise_id = ?
+           WHERE r.enterprise_id=?
            ORDER BY r.id DESC""",
         (enterprise_id,)
     ).fetchall()
     conn.close()
-    return json.dumps([dict(r) for r in rows], ensure_ascii=False)
+    return [dict(r) for r in rows]
 
 
-def tool_submit_report(
-    enterprise_id: int,
-    period_id: int,
-    employees_current: int,
-    reason_type: str | None,
-    reason: str | None,
-    username: str,
-) -> str:
+def submit_report(enterprise_id, period_id, employees_current,
+                  reason_type, reason, username) -> tuple[bool, str]:
     conn = get_conn()
 
-    # 检查调查期是否开放
     period = conn.execute(
         "SELECT * FROM survey_periods WHERE id=?", (period_id,)
     ).fetchone()
     if not period:
         conn.close()
-        return json.dumps({"success": False, "message": "调查期不存在"}, ensure_ascii=False)
+        return False, "调查期不存在"
     if not period["is_open"]:
         conn.close()
-        return json.dumps({"success": False, "message": "该调查期已截止，不允许提交"}, ensure_ascii=False)
+        return False, "该调查期已截止，不允许提交"
 
-    # 获取建档期就业人数
     enterprise = conn.execute(
         "SELECT * FROM enterprises WHERE id=?", (enterprise_id,)
     ).fetchone()
     employees_on_record = enterprise["registered_employees"]
 
-    # 条件校验：调查期 < 建档期时，reason_type 和 reason 必填
     if employees_current < employees_on_record:
         if not reason_type or not reason:
             conn.close()
-            return json.dumps({
-                "success": False,
-                "message": f"调查期就业人数({employees_current})少于建档期({employees_on_record})，"
-                           "就业减少类型和原因为必填项"
-            }, ensure_ascii=False)
+            return False, (
+                f"调查期就业人数({employees_current})少于建档期({employees_on_record})，"
+                "就业减少类型和原因为必填项"
+            )
 
     existing = conn.execute(
         "SELECT id, status FROM reports WHERE enterprise_id=? AND period_id=?",
@@ -270,19 +265,16 @@ def tool_submit_report(
     if existing:
         if existing["status"] not in ("draft", "rejected"):
             conn.close()
-            return json.dumps({
-                "success": False,
-                "message": f"该报表当前状态为【{existing['status']}】，不可重复提交"
-            }, ensure_ascii=False)
+            return False, f"该报表当前状态为【{existing['status']}】，不可重复提交"
         conn.execute(
             """UPDATE reports SET employees_on_record=?, employees_current=?,
                reason_type=?, reason=?, status='submitted',
-               submitted_at=?, city_comment=NULL, province_comment=NULL
+               submitted_at=?, city_comment=NULL
                WHERE id=?""",
             (employees_on_record, employees_current, reason_type, reason,
              now, existing["id"])
         )
-        report_id = existing["id"]
+        rid = existing["id"]
     else:
         cur = conn.execute(
             """INSERT INTO reports (enterprise_id, period_id, employees_on_record,
@@ -291,23 +283,163 @@ def tool_submit_report(
             (enterprise_id, period_id, employees_on_record,
              employees_current, reason_type, reason, now)
         )
-        report_id = cur.lastrowid
+        rid = cur.lastrowid
 
     conn.execute(
         "INSERT INTO audit_log (entity, entity_id, action, detail, operator) VALUES (?,?,?,?,?)",
-        ("reports", report_id, "submit",
-         f"就业人数: {employees_on_record} -> {employees_current}", username)
+        ("reports", rid, "submit",
+         f"建档期:{employees_on_record} 调查期:{employees_current}", username)
     )
     conn.commit()
     conn.close()
-    return json.dumps({
-        "success": True,
-        "message": f"报表已成功提交（ID={report_id}），等待市局审核",
-        "report_id": report_id
-    }, ensure_ascii=False)
+    return True, f"报表已提交（ID={rid}），等待市局审核"
 
 
-def tool_view_notifications(city: str | None = None) -> str:
+# ─────────────────────────────────────────────
+# 市级端
+# ─────────────────────────────────────────────
+
+def get_pending_reports(city: str) -> list[dict]:
+    conn = get_conn()
+    rows = conn.execute(
+        """SELECT r.*, e.name AS enterprise_name, e.city, e.industry,
+                  sp.name AS period_name
+           FROM reports r
+           JOIN enterprises e ON r.enterprise_id = e.id
+           JOIN survey_periods sp ON r.period_id = sp.id
+           WHERE e.city=? AND r.status='submitted'
+           ORDER BY r.submitted_at""",
+        (city,)
+    ).fetchall()
+    conn.close()
+    return [dict(r) for r in rows]
+
+
+def get_report_detail(report_id: int) -> dict | None:
+    conn = get_conn()
+    row = conn.execute(
+        """SELECT r.*, e.name AS enterprise_name, e.city, e.industry,
+                  e.org_code, sp.name AS period_name
+           FROM reports r
+           JOIN enterprises e ON r.enterprise_id = e.id
+           JOIN survey_periods sp ON r.period_id = sp.id
+           WHERE r.id=?""",
+        (report_id,)
+    ).fetchone()
+    conn.close()
+    return dict(row) if row else None
+
+
+def review_report(report_id, action, comment, reviewer, reviewer_city) -> tuple[bool, str]:
+    conn = get_conn()
+    report = conn.execute(
+        """SELECT r.*, e.city FROM reports r
+           JOIN enterprises e ON r.enterprise_id = e.id
+           WHERE r.id=?""",
+        (report_id,)
+    ).fetchone()
+
+    if not report:
+        conn.close()
+        return False, "报表不存在"
+    if report["city"] != reviewer_city:
+        conn.close()
+        return False, "无权审核其他城市的报表"
+    if report["status"] != "submitted":
+        conn.close()
+        return False, f"报表当前状态为【{report['status']}】，不处于待审核状态"
+
+    new_status = "city_approved" if action == "approve" else "rejected"
+    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    conn.execute(
+        "UPDATE reports SET status=?, city_comment=?, reviewed_at=? WHERE id=?",
+        (new_status, comment, now, report_id)
+    )
+    conn.execute(
+        "INSERT INTO audit_log (entity, entity_id, action, detail, operator) VALUES (?,?,?,?,?)",
+        ("reports", report_id, action, comment, reviewer)
+    )
+    conn.commit()
+    conn.close()
+    label = "审核通过" if action == "approve" else "已退回"
+    return True, f"报表 ID={report_id} {label}"
+
+
+# ─────────────────────────────────────────────
+# 省级端
+# ─────────────────────────────────────────────
+
+def get_all_reports(status=None, city=None, period_id=None) -> list[dict]:
+    conn = get_conn()
+    q = """SELECT r.id, e.name AS enterprise_name, e.city, e.industry,
+                  sp.name AS period_name, r.employees_on_record,
+                  r.employees_current, r.reason_type, r.status,
+                  r.submitted_at, r.city_comment
+           FROM reports r
+           JOIN enterprises e ON r.enterprise_id = e.id
+           JOIN survey_periods sp ON r.period_id = sp.id
+           WHERE 1=1"""
+    params = []
+    if status:
+        q += " AND r.status=?"; params.append(status)
+    if city:
+        q += " AND e.city=?";   params.append(city)
+    if period_id:
+        q += " AND r.period_id=?"; params.append(period_id)
+    q += " ORDER BY e.city, r.submitted_at DESC"
+    rows = conn.execute(q, params).fetchall()
+    conn.close()
+    return [dict(r) for r in rows]
+
+
+def get_statistics(period_id=None) -> dict:
+    conn = get_conn()
+    p = [period_id] if period_id else []
+    pc = "AND r.period_id=?" if period_id else ""
+
+    by_city = conn.execute(f"""
+        SELECT e.city,
+               COUNT(DISTINCT e.id) AS enterprise_count,
+               SUM(CASE WHEN r.id IS NOT NULL AND r.status!='draft' THEN 1 ELSE 0 END) AS submitted,
+               SUM(r.employees_on_record) AS on_record,
+               SUM(r.employees_current)   AS current_emp
+        FROM enterprises e
+        LEFT JOIN reports r ON e.id=r.enterprise_id {pc}
+        GROUP BY e.city ORDER BY e.city
+    """, p).fetchall()
+
+    by_status = conn.execute(f"""
+        SELECT status, COUNT(*) AS cnt
+        FROM reports WHERE 1=1 {pc}
+        GROUP BY status
+    """, p).fetchall()
+
+    conn.close()
+    return {
+        "by_city":   [dict(r) for r in by_city],
+        "by_status": [dict(r) for r in by_status],
+    }
+
+
+def get_enterprises(city=None) -> list[dict]:
+    conn = get_conn()
+    if city:
+        rows = conn.execute(
+            "SELECT * FROM enterprises WHERE city=? ORDER BY name", (city,)
+        ).fetchall()
+    else:
+        rows = conn.execute(
+            "SELECT * FROM enterprises ORDER BY city, name"
+        ).fetchall()
+    conn.close()
+    return [dict(r) for r in rows]
+
+
+# ─────────────────────────────────────────────
+# 通知
+# ─────────────────────────────────────────────
+
+def get_notifications(city=None) -> list[dict]:
     conn = get_conn()
     if city:
         rows = conn.execute(
@@ -322,190 +454,16 @@ def tool_view_notifications(city: str | None = None) -> str:
             "SELECT * FROM notifications WHERE is_deleted=0 ORDER BY published_at DESC"
         ).fetchall()
     conn.close()
-    return json.dumps([dict(r) for r in rows], ensure_ascii=False)
+    return [dict(r) for r in rows]
 
 
-# ─────────────────────────────────────────────
-# 市级工具
-# ─────────────────────────────────────────────
-
-def tool_list_pending_reports(city: str) -> str:
+def publish_notification(title, content, publisher, publisher_city=None) -> int:
+    role = "city" if publisher_city else "province"
     conn = get_conn()
-    rows = conn.execute(
-        """SELECT r.*, e.name AS enterprise_name, e.city, e.industry,
-                  sp.name AS period_name
-           FROM reports r
-           JOIN enterprises e ON r.enterprise_id = e.id
-           JOIN survey_periods sp ON r.period_id = sp.id
-           WHERE e.city=? AND r.status='submitted'
-           ORDER BY r.submitted_at""",
-        (city,)
-    ).fetchall()
-    conn.close()
-    return json.dumps([dict(r) for r in rows], ensure_ascii=False)
-
-
-def tool_review_report(
-    report_id: int,
-    action: str,
-    comment: str,
-    reviewer: str,
-    reviewer_city: str,
-) -> str:
-    if action not in ("approve", "reject"):
-        return json.dumps({"success": False, "message": "action 必须为 approve 或 reject"},
-                          ensure_ascii=False)
-
-    conn = get_conn()
-    report = conn.execute(
-        """SELECT r.*, e.city FROM reports r
-           JOIN enterprises e ON r.enterprise_id = e.id
-           WHERE r.id=?""",
-        (report_id,)
-    ).fetchone()
-
-    if not report:
-        conn.close()
-        return json.dumps({"success": False, "message": "报表不存在"}, ensure_ascii=False)
-    if report["city"] != reviewer_city:
-        conn.close()
-        return json.dumps({"success": False, "message": "无权审核其他城市的报表"},
-                          ensure_ascii=False)
-    if report["status"] != "submitted":
-        conn.close()
-        return json.dumps({
-            "success": False,
-            "message": f"报表状态为【{report['status']}】，不处于待审核状态"
-        }, ensure_ascii=False)
-
-    new_status = "city_approved" if action == "approve" else "rejected"
-    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    conn.execute(
-        "UPDATE reports SET status=?, city_comment=?, reviewed_at=? WHERE id=?",
-        (new_status, comment, now, report_id)
-    )
-    conn.execute(
-        "INSERT INTO audit_log (entity, entity_id, action, detail, operator) VALUES (?,?,?,?,?)",
-        ("reports", report_id, action, comment, reviewer)
-    )
-    conn.commit()
-    conn.close()
-    action_label = "审核通过" if action == "approve" else "已退回"
-    return json.dumps({
-        "success": True,
-        "message": f"报表 ID={report_id} {action_label}",
-        "new_status": new_status
-    }, ensure_ascii=False)
-
-
-# ─────────────────────────────────────────────
-# 省级工具
-# ─────────────────────────────────────────────
-
-def tool_list_all_reports(
-    status: str | None = None,
-    city: str | None = None,
-    period_id: int | None = None,
-) -> str:
-    conn = get_conn()
-    query = """
-        SELECT r.id, e.name AS enterprise_name, e.city, e.industry,
-               sp.name AS period_name, r.employees_on_record,
-               r.employees_current, r.reason_type, r.status,
-               r.submitted_at, r.city_comment
-        FROM reports r
-        JOIN enterprises e ON r.enterprise_id = e.id
-        JOIN survey_periods sp ON r.period_id = sp.id
-        WHERE 1=1
-    """
-    params = []
-    if status:
-        query += " AND r.status=?"
-        params.append(status)
-    if city:
-        query += " AND e.city=?"
-        params.append(city)
-    if period_id:
-        query += " AND r.period_id=?"
-        params.append(period_id)
-    query += " ORDER BY e.city, r.submitted_at"
-    rows = conn.execute(query, params).fetchall()
-    conn.close()
-    return json.dumps([dict(r) for r in rows], ensure_ascii=False)
-
-
-def tool_get_statistics(period_id: int | None = None) -> str:
-    conn = get_conn()
-    period_cond = "AND r.period_id=?" if period_id else ""
-    params = [period_id] if period_id else []
-
-    by_city = conn.execute(f"""
-        SELECT e.city,
-               COUNT(DISTINCT e.id) AS enterprise_count,
-               SUM(CASE WHEN r.status IS NOT NULL AND r.status != 'draft' THEN 1 ELSE 0 END) AS submitted_count,
-               SUM(r.employees_on_record) AS total_on_record,
-               SUM(r.employees_current)   AS total_current
-        FROM enterprises e
-        LEFT JOIN reports r ON e.id = r.enterprise_id {period_cond}
-        GROUP BY e.city
-    """, params).fetchall()
-
-    by_status = conn.execute(f"""
-        SELECT r.status, COUNT(*) AS cnt
-        FROM reports r
-        WHERE 1=1 {period_cond}
-        GROUP BY r.status
-    """, params).fetchall()
-
-    conn.close()
-    return json.dumps({
-        "by_city":   [dict(r) for r in by_city],
-        "by_status": [dict(r) for r in by_status],
-    }, ensure_ascii=False)
-
-
-def tool_create_survey_period(
-    name: str, period_type: str, start_date: str, end_date: str
-) -> str:
-    if period_type not in ("monthly", "bimonthly_first", "bimonthly_second"):
-        return json.dumps({"success": False,
-                           "message": "period_type 须为 monthly / bimonthly_first / bimonthly_second"},
-                          ensure_ascii=False)
-    conn = get_conn()
-    cur = conn.execute(
-        "INSERT INTO survey_periods (name, period_type, start_date, end_date, is_open) VALUES (?,?,?,?,1)",
-        (name, period_type, start_date, end_date)
-    )
-    conn.commit()
-    conn.close()
-    return json.dumps({"success": True, "message": f"调查期【{name}】已创建",
-                       "id": cur.lastrowid}, ensure_ascii=False)
-
-
-def tool_list_enterprises(city: str | None = None) -> str:
-    conn = get_conn()
-    if city:
-        rows = conn.execute(
-            "SELECT * FROM enterprises WHERE city=? ORDER BY name", (city,)
-        ).fetchall()
-    else:
-        rows = conn.execute(
-            "SELECT * FROM enterprises ORDER BY city, name"
-        ).fetchall()
-    conn.close()
-    return json.dumps([dict(r) for r in rows], ensure_ascii=False)
-
-
-def tool_publish_notification(
-    title: str, content: str, publisher: str, publisher_city: str | None = None
-) -> str:
-    conn = get_conn()
-    publisher_role = "city" if publisher_city else "province"
     cur = conn.execute(
         "INSERT INTO notifications (title, content, publisher_role, publisher_city) VALUES (?,?,?,?)",
-        (title, content, publisher_role, publisher_city)
+        (title, content, role, publisher_city)
     )
     conn.commit()
     conn.close()
-    return json.dumps({"success": True, "message": "通知已发布",
-                       "id": cur.lastrowid}, ensure_ascii=False)
+    return cur.lastrowid

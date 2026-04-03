@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% block title %}报表管理{% endblock %}
+
+{% block content %}
+<h5 class="fw-bold mb-3">&#x1F4C4; 全省报表管理</h5>
+
+<!-- 筛选栏 -->
+<form method="get" class="card card-body mb-4 p-3">
+  <div class="row g-2 align-items-end">
+    <div class="col-md-3">
+      <label class="form-label small mb-1">状态</label>
+      <select name="status" class="form-select form-select-sm">
+        <option value="">全部状态</option>
+        <option value="submitted"        {% if filter_status=='submitted' %}selected{% endif %}>待市审</option>
+        <option value="city_approved"    {% if filter_status=='city_approved' %}selected{% endif %}>待省审</option>
+        <option value="rejected"         {% if filter_status=='rejected' %}selected{% endif %}>已退回</option>
+        <option value="province_approved"{% if filter_status=='province_approved' %}selected{% endif %}>已通过</option>
+      </select>
+    </div>
+    <div class="col-md-3">
+      <label class="form-label small mb-1">城市</label>
+      <select name="city" class="form-select form-select-sm">
+        <option value="">全部城市</option>
+        <option value="昆明" {% if filter_city=='昆明' %}selected{% endif %}>昆明</option>
+        <option value="曲靖" {% if filter_city=='曲靖' %}selected{% endif %}>曲靖</option>
+        <option value="玉溪" {% if filter_city=='玉溪' %}selected{% endif %}>玉溪</option>
+      </select>
+    </div>
+    <div class="col-md-4">
+      <label class="form-label small mb-1">调查期</label>
+      <select name="period_id" class="form-select form-select-sm">
+        <option value="">全部调查期</option>
+        {% for p in periods %}
+        <option value="{{ p.id }}" {% if filter_period == p.id %}selected{% endif %}>{{ p.name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-md-2">
+      <button type="submit" class="btn btn-primary btn-sm w-100">查询</button>
+    </div>
+  </div>
+</form>
+
+<div class="card">
+  <div class="card-body p-0">
+    {% if reports %}
+    <table class="table table-hover table-sm mb-0">
+      <thead>
+        <tr>
+          <th>城市</th>
+          <th>企业名称</th>
+          <th>行业</th>
+          <th>调查期</th>
+          <th>建档期</th>
+          <th>调查期</th>
+          <th>减少类型</th>
+          <th>状态</th>
+          <th>市局意见</th>
+          <th>提交时间</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for r in reports %}
+      {% set diff = r.employees_current - r.employees_on_record %}
+      <tr>
+        <td>{{ r.city }}</td>
+        <td class="small">{{ r.enterprise_name }}</td>
+        <td><span class="badge bg-secondary" style="font-size:.72em">{{ r.industry }}</span></td>
+        <td class="small">{{ r.period_name }}</td>
+        <td>{{ r.employees_on_record }}</td>
+        <td class="{% if diff < 0 %}text-danger{% elif diff > 0 %}text-success{% endif %}">
+          {{ r.employees_current }}
+          {% if diff != 0 %}
+          <small>({% if diff > 0 %}+{% endif %}{{ diff }})</small>
+          {% endif %}
+        </td>
+        <td class="small">{{ r.reason_type or '—' }}</td>
+        <td>
+          {% set s = r.status %}
+          {% if s == 'submitted' %}<span class="badge bg-warning text-dark">待市审</span>
+          {% elif s == 'city_approved' %}<span class="badge bg-primary">待省审</span>
+          {% elif s == 'rejected' %}<span class="badge bg-danger">已退回</span>
+          {% elif s == 'province_approved' %}<span class="badge bg-success">已通过</span>
+          {% else %}<span class="badge bg-secondary">{{ s }}</span>{% endif %}
+        </td>
+        <td class="small text-muted">{{ r.city_comment or '—' }}</td>
+        <td class="small text-muted">{{ r.submitted_at or '—' }}</td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="text-muted p-4 text-center mb-0">无匹配报表</p>
+    {% endif %}
+  </div>
+</div>
+<div class="mt-2 text-muted small">共 {{ reports|length }} 条记录</div>
+{% endblock %}

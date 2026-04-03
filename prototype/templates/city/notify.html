@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}通知管理{% endblock %}
+
+{% block content %}
+<h5 class="fw-bold mb-4">&#x1F4E2; 通知管理 — {{ user.city }}市</h5>
+
+<div class="row g-4">
+  <div class="col-md-5">
+    <div class="card">
+      <div class="card-header fw-semibold">发布新通知</div>
+      <div class="card-body">
+        <form method="post">
+          <div class="mb-3">
+            <label class="form-label fw-semibold">通知标题 <span class="text-danger">*</span></label>
+            <input type="text" name="title" class="form-control" required placeholder="请输入通知标题">
+          </div>
+          <div class="mb-3">
+            <label class="form-label fw-semibold">通知内容 <span class="text-danger">*</span></label>
+            <textarea name="content" class="form-control" rows="5" required
+                      placeholder="请输入通知内容，将下达至本市所有企业"></textarea>
+          </div>
+          <button type="submit" class="btn btn-primary w-100">发 布</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-md-7">
+    <div class="card">
+      <div class="card-header fw-semibold">已发通知列表</div>
+      <div class="card-body">
+        {% if notices %}
+        {% for n in notices %}
+        <div class="mb-3 {% if not loop.last %}pb-3 border-bottom{% endif %}">
+          <div class="d-flex justify-content-between">
+            <span class="fw-semibold">{{ n.title }}</span>
+            <span class="badge {% if n.publisher_role == 'province' %}bg-primary{% else %}bg-secondary{% endif %}">
+              {{ '省级' if n.publisher_role == 'province' else user.city + '市' }}
+            </span>
+          </div>
+          <div class="text-muted small mt-1" style="white-space:pre-wrap">{{ n.content }}</div>
+          <div class="text-muted mt-1" style="font-size:.75em">{{ n.published_at }}</div>
+        </div>
+        {% endfor %}
+        {% else %}
+        <p class="text-muted small">暂无通知</p>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

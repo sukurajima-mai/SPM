@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% block title %}调查期管理{% endblock %}
+
+{% block content %}
+<h5 class="fw-bold mb-4">&#x1F5D3; 调查期管理</h5>
+
+<div class="row g-4">
+  <div class="col-md-5">
+    <div class="card">
+      <div class="card-header fw-semibold">新建调查期</div>
+      <div class="card-body">
+        <form method="post">
+          <div class="mb-3">
+            <label class="form-label fw-semibold">调查期名称 <span class="text-danger">*</span></label>
+            <input type="text" name="name" class="form-control" required
+                   placeholder="如：2026年4月调查期">
+          </div>
+          <div class="mb-3">
+            <label class="form-label fw-semibold">调查期类型 <span class="text-danger">*</span></label>
+            <select name="period_type" class="form-select" required>
+              <option value="monthly">月度调查期</option>
+              <option value="bimonthly_first">上半月调查期（1月/2月专用）</option>
+              <option value="bimonthly_second">下半月调查期（1月/2月专用）</option>
+            </select>
+            <div class="form-text">1月、2月须分别创建上半月和下半月两个调查期</div>
+          </div>
+          <div class="mb-3">
+            <label class="form-label fw-semibold">开始日期 <span class="text-danger">*</span></label>
+            <input type="date" name="start_date" class="form-control" required>
+          </div>
+          <div class="mb-3">
+            <label class="form-label fw-semibold">截止日期 <span class="text-danger">*</span></label>
+            <input type="date" name="end_date" class="form-control" required>
+            <div class="form-text">截止日期后企业提交接口自动关闭（is_open 设为 0）</div>
+          </div>
+          <button type="submit" class="btn btn-primary w-100">创建调查期</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-md-7">
+    <div class="card">
+      <div class="card-header fw-semibold">已有调查期</div>
+      <div class="card-body p-0">
+        <table class="table table-hover mb-0">
+          <thead>
+            <tr><th>名称</th><th>类型</th><th>开始</th><th>截止</th><th>状态</th></tr>
+          </thead>
+          <tbody>
+          {% for p in periods %}
+          <tr>
+            <td>{{ p.name }}</td>
+            <td>
+              {% if p.period_type == 'monthly' %}<span class="badge bg-secondary">月度</span>
+              {% elif p.period_type == 'bimonthly_first' %}<span class="badge bg-info text-dark">上半月</span>
+              {% else %}<span class="badge bg-info text-dark">下半月</span>{% endif %}
+            </td>
+            <td class="small">{{ p.start_date }}</td>
+            <td class="small">{{ p.end_date }}</td>
+            <td>
+              {% if p.is_open %}
+              <span class="badge bg-success">开放中</span>
+              {% else %}
+              <span class="badge bg-secondary">已截止</span>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
