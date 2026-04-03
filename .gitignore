@@ -4,3 +4,4 @@ __pycache__/
 Thumbs.db
 *.tmp
 *.log
+.~lock.*#
