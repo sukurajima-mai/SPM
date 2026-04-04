@@ -233,6 +233,28 @@ def delete_notify(notif_id):
     return redirect(url_for("city.notify"))
 
 
+@city_bp.route("/notify/<int:notif_id>/edit", methods=["GET", "POST"])
+def edit_notify(notif_id):
+    user = session["user"]
+    conn = db.get_conn()
+    n = conn.execute("SELECT * FROM notifications WHERE id=? AND is_deleted=0", (notif_id,)).fetchone()
+    conn.close()
+    if not n or n["publisher_role"] != "city" or n["publisher_city"] != user["city"]:
+        flash("通知不存在或无权编辑", "danger")
+        return redirect(url_for("city.notify"))
+    if request.method == "POST":
+        title   = request.form.get("title", "").strip()
+        content = request.form.get("content", "").strip()
+        if not title or not content:
+            flash("标题和内容不能为空", "danger")
+        else:
+            ok, msg = db.update_notification(notif_id, title, content, "city", user["city"])
+            flash(msg, "success" if ok else "danger")
+            if ok:
+                return redirect(url_for("city.notify"))
+    return render_template("city/edit_notify.html", user=user, n=dict(n))
+
+
 app.register_blueprint(city_bp)
 
 
@@ -344,6 +366,62 @@ def enterprises():
                            user=user, enterprises=ents, filter_city=city)
 
 
+@province_bp.route("/enterprises/new", methods=["GET", "POST"])
+def enterprise_new():
+    user = session["user"]
+    if request.method == "POST":
+        name     = request.form.get("name", "").strip()
+        org_code = request.form.get("org_code", "").strip()
+        city     = request.form.get("city", "").strip()
+        industry = request.form.get("industry", "").strip()
+        contact  = request.form.get("contact", "").strip()
+        reg_emp  = request.form.get("registered_employees", type=int)
+
+        if not all([name, org_code, city, industry, contact]) or reg_emp is None:
+            flash("请填写所有必填字段", "danger")
+        elif len(org_code) > 18:
+            flash("组织机构代码不得超过 18 位", "danger")
+        elif reg_emp < 0:
+            flash("建档期在职人数不能为负数", "danger")
+        else:
+            ok, msg = db.create_enterprise(name, org_code, city, industry, contact, reg_emp)
+            flash(msg, "success" if ok else "danger")
+            if ok:
+                return redirect(url_for("province.enterprises"))
+    return render_template("province/enterprise_new.html", user=user)
+
+
+@province_bp.route("/users")
+def users():
+    user = session["user"]
+    all_users   = db.get_all_users()
+    enterprises = db.get_enterprises()
+    return render_template("province/users.html",
+                           user=user, all_users=all_users, enterprises=enterprises)
+
+
+@province_bp.route("/users/new", methods=["POST"])
+def user_new():
+    username      = request.form.get("username", "").strip()
+    password      = request.form.get("password", "").strip()
+    enterprise_id = request.form.get("enterprise_id", type=int)
+    if not username or not password or not enterprise_id:
+        flash("请填写用户名、密码并选择企业", "danger")
+    elif len(password) < 6:
+        flash("密码长度至少 6 位", "danger")
+    else:
+        ok, msg = db.create_enterprise_user(username, password, enterprise_id)
+        flash(msg, "success" if ok else "danger")
+    return redirect(url_for("province.users"))
+
+
+@province_bp.route("/users/<int:user_id>/toggle", methods=["POST"])
+def toggle_user(user_id):
+    ok, msg = db.toggle_user_active(user_id)
+    flash(msg, "success" if ok else "danger")
+    return redirect(url_for("province.users"))
+
+
 @province_bp.route("/notify", methods=["GET", "POST"])
 def notify():
     user = session["user"]
@@ -365,6 +443,28 @@ def delete_notify(notif_id):
     ok, msg = db.delete_notification(notif_id, "province")
     flash(msg, "success" if ok else "danger")
     return redirect(url_for("province.notify"))
+
+
+@province_bp.route("/notify/<int:notif_id>/edit", methods=["GET", "POST"])
+def edit_notify(notif_id):
+    user = session["user"]
+    conn = db.get_conn()
+    n = conn.execute("SELECT * FROM notifications WHERE id=? AND is_deleted=0", (notif_id,)).fetchone()
+    conn.close()
+    if not n or n["publisher_role"] != "province":
+        flash("通知不存在或无权编辑", "danger")
+        return redirect(url_for("province.notify"))
+    if request.method == "POST":
+        title   = request.form.get("title", "").strip()
+        content = request.form.get("content", "").strip()
+        if not title or not content:
+            flash("标题和内容不能为空", "danger")
+        else:
+            ok, msg = db.update_notification(notif_id, title, content, "province")
+            flash(msg, "success" if ok else "danger")
+            if ok:
+                return redirect(url_for("province.notify"))
+    return render_template("province/edit_notify.html", user=user, n=dict(n))
 
 
 @province_bp.route("/export")

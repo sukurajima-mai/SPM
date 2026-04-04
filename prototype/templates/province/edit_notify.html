@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}编辑通知{% endblock %}
+
+{% block content %}
+<div class="d-flex align-items-center gap-2 mb-4">
+  <a href="{{ url_for('province.notify') }}" class="btn btn-sm btn-outline-secondary">&#x2190; 返回通知管理</a>
+  <h5 class="fw-bold mb-0">&#x270F;&#xFE0F; 编辑通知</h5>
+</div>
+<div class="row justify-content-center">
+  <div class="col-md-7">
+    <div class="card">
+      <div class="card-body">
+        <form method="post">
+          <div class="mb-3">
+            <label class="form-label fw-semibold">通知标题 <span class="text-danger">*</span></label>
+            <input type="text" name="title" class="form-control" required value="{{ n.title }}">
+          </div>
+          <div class="mb-4">
+            <label class="form-label fw-semibold">通知内容 <span class="text-danger">*</span></label>
+            <textarea name="content" class="form-control" rows="6" required>{{ n.content }}</textarea>
+          </div>
+          <div class="d-flex gap-2">
+            <button type="submit" class="btn btn-primary">保存修改</button>
+            <a href="{{ url_for('province.notify') }}" class="btn btn-outline-secondary">取消</a>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

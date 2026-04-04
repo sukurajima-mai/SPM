@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+{% block title %}用户管理{% endblock %}
+
+{% block content %}
+<h5 class="fw-bold mb-4">&#x1F465; 用户管理</h5>
+
+<div class="row g-4">
+
+  <!-- 新建企业账号 -->
+  <div class="col-md-4">
+    <div class="card">
+      <div class="card-header fw-semibold">新建企业账号</div>
+      <div class="card-body">
+        <form method="post" action="{{ url_for('province.user_new') }}">
+          <div class="mb-3">
+            <label class="form-label fw-semibold">用户名 <span class="text-danger">*</span></label>
+            <input type="text" name="username" class="form-control" required
+                   placeholder="英文字母或数字，唯一">
+          </div>
+          <div class="mb-3">
+            <label class="form-label fw-semibold">初始密码 <span class="text-danger">*</span></label>
+            <input type="text" name="password" class="form-control" required
+                   minlength="6" placeholder="至少 6 位">
+            <div class="form-text">用户首次登录后可自行修改密码</div>
+          </div>
+          <div class="mb-4">
+            <label class="form-label fw-semibold">关联企业 <span class="text-danger">*</span></label>
+            <select name="enterprise_id" class="form-select" required>
+              <option value="">— 请选择企业 —</option>
+              {% for e in enterprises %}
+              <option value="{{ e.id }}">{{ e.name }}（{{ e.city }}）</option>
+              {% endfor %}
+            </select>
+          </div>
+          <button type="submit" class="btn btn-primary w-100">创建账号</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- 用户列表 -->
+  <div class="col-md-8">
+    <div class="card">
+      <div class="card-header fw-semibold">所有账号</div>
+      <div class="card-body p-0">
+        <table class="table table-hover table-sm mb-0">
+          <thead>
+            <tr>
+              <th>用户名</th>
+              <th>角色</th>
+              <th>所属城市/企业</th>
+              <th>状态</th>
+              <th>操作</th>
+            </tr>
+          </thead>
+          <tbody>
+          {% set role_labels = {'enterprise': ('企业端','secondary'), 'city': ('市级端','primary'), 'province': ('省级端','success')} %}
+          {% for u in all_users %}
+          {% set label, color = role_labels.get(u.role, (u.role, 'light')) %}
+          <tr class="{% if not u.is_active %}table-secondary text-muted{% endif %}">
+            <td>
+              <strong>{{ u.username }}</strong>
+              {% if not u.is_active %}<span class="badge bg-danger ms-1">已停用</span>{% endif %}
+            </td>
+            <td><span class="badge bg-{{ color }}">{{ label }}</span></td>
+            <td class="small">
+              {% if u.role == 'enterprise' %}
+                {{ u.enterprise_name or '—' }}（{{ u.enterprise_city or '—' }}）
+              {% elif u.role == 'city' %}
+                {{ u.city }}市
+              {% else %}
+                全省
+              {% endif %}
+            </td>
+            <td>
+              {% if u.is_active %}
+              <span class="badge bg-success">正常</span>
+              {% else %}
+              <span class="badge bg-secondary">停用</span>
+              {% endif %}
+            </td>
+            <td>
+              {% if u.role != 'province' %}
+              <form method="post"
+                    action="{{ url_for('province.toggle_user', user_id=u.id) }}"
+                    onsubmit="return confirm('确认{% if u.is_active %}停用{% else %}启用{% endif %}账号「{{ u.username }}」？')">
+                <button type="submit"
+                        class="btn btn-sm {% if u.is_active %}btn-outline-danger{% else %}btn-outline-success{% endif %}">
+                  {% if u.is_active %}停用{% else %}启用{% endif %}
+                </button>
+              </form>
+              {% else %}
+              <span class="text-muted small">—</span>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+    <div class="mt-2 text-muted small">共 {{ all_users|length }} 个账号</div>
+  </div>
+
+</div>
+{% endblock %}

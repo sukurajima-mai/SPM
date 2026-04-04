@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% block title %}新增企业备案{% endblock %}
+
+{% block content %}
+<div class="d-flex align-items-center gap-2 mb-4">
+  <a href="{{ url_for('province.enterprises') }}" class="btn btn-sm btn-outline-secondary">&#x2190; 返回企业列表</a>
+  <h5 class="fw-bold mb-0">&#x1F3E2; 新增企业备案</h5>
+</div>
+
+<div class="row justify-content-center">
+  <div class="col-md-7">
+    <div class="card">
+      <div class="card-body">
+        <form method="post">
+
+          <div class="mb-3">
+            <label class="form-label fw-semibold">企业名称 <span class="text-danger">*</span></label>
+            <input type="text" name="name" class="form-control" required
+                   placeholder="填写营业执照上的完整企业名称">
+          </div>
+
+          <div class="mb-3">
+            <label class="form-label fw-semibold">
+              组织机构代码 <span class="text-danger">*</span>
+              <span class="text-muted fw-normal small">（统一社会信用代码，唯一）</span>
+            </label>
+            <input type="text" name="org_code" class="form-control" required
+                   maxlength="18" placeholder="如：YN001000008">
+          </div>
+
+          <div class="row g-3 mb-3">
+            <div class="col-md-6">
+              <label class="form-label fw-semibold">所在城市 <span class="text-danger">*</span></label>
+              <select name="city" class="form-select" required>
+                <option value="">— 请选择 —</option>
+                {% for c in ['昆明','曲靖','玉溪','保山','昭通','丽江','普洱','临沧',
+                              '楚雄','红河','文山','西双版纳','大理','德宏','怒江','迪庆'] %}
+                <option value="{{ c }}">{{ c }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label fw-semibold">行业类别 <span class="text-danger">*</span></label>
+              <select name="industry" class="form-select" required>
+                <option value="">— 请选择 —</option>
+                {% for ind in ['农业','采矿业','制造业','电力热力燃气及水生产和供应业',
+                               '建筑业','批发和零售业','交通运输仓储和邮政业','住宿和餐饮业',
+                               '信息传输软件和信息技术服务业','金融业','房地产业',
+                               '租赁和商务服务业','科学研究和技术服务业','水利环境和公共设施管理业',
+                               '居民服务修理和其他服务业','教育','卫生和社会工作',
+                               '文化体育和娱乐业','公共管理社会保障和社会组织',
+                               '有色金属冶炼','黑色金属冶炼','医药制造','烟草制品',
+                               '综合投资','其他'] %}
+                <option value="{{ ind }}">{{ ind }}</option>
+                {% endfor %}
+              </select>
+            </div>
+          </div>
+
+          <div class="row g-3 mb-3">
+            <div class="col-md-6">
+              <label class="form-label fw-semibold">联系人 <span class="text-danger">*</span></label>
+              <input type="text" name="contact" class="form-control" required
+                     placeholder="负责人姓名">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label fw-semibold">建档期在职人数 <span class="text-danger">*</span></label>
+              <input type="number" name="registered_employees" class="form-control"
+                     required min="0" placeholder="建档时在职总人数">
+            </div>
+          </div>
+
+          <div class="d-flex gap-2 mt-4">
+            <button type="submit" class="btn btn-primary">提交备案</button>
+            <a href="{{ url_for('province.enterprises') }}" class="btn btn-outline-secondary">取消</a>
+          </div>
+
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -40,10 +40,14 @@
               </span>
             </div>
             {% if n.publisher_role == 'city' and n.publisher_city == user.city %}
-            <form method="post" action="{{ url_for('city.delete_notify', notif_id=n.id) }}"
-                  onsubmit="return confirm('确认删除该通知？')">
-              <button type="submit" class="btn btn-sm btn-outline-danger ms-2">删除</button>
-            </form>
+            <div class="d-flex gap-1 ms-2">
+              <a href="{{ url_for('city.edit_notify', notif_id=n.id) }}"
+                 class="btn btn-sm btn-outline-secondary">编辑</a>
+              <form method="post" action="{{ url_for('city.delete_notify', notif_id=n.id) }}"
+                    onsubmit="return confirm('确认删除该通知？')">
+                <button type="submit" class="btn btn-sm btn-outline-danger">删除</button>
+              </form>
+            </div>
             {% endif %}
           </div>
           <div class="text-muted small mt-1" style="white-space:pre-wrap">{{ n.content }}</div>

@@ -4,6 +4,8 @@
 {% block content %}
 <div class="d-flex justify-content-between align-items-center mb-4">
   <h5 class="fw-bold mb-0">&#x1F3E2; 企业备案管理</h5>
+  <div class="d-flex gap-2 align-items-center">
+    <a href="{{ url_for('province.enterprise_new') }}" class="btn btn-sm btn-success">+ 新增企业</a>
   <form method="get" class="d-flex gap-2">
     <select name="city" class="form-select form-select-sm" style="width:140px">
       <option value="">全部城市</option>
@@ -14,6 +16,7 @@
     <button type="submit" class="btn btn-sm btn-primary">筛选</button>
     {% if filter_city %}<a href="{{ url_for('province.enterprises') }}" class="btn btn-sm btn-outline-secondary">重置</a>{% endif %}
   </form>
+  </div>
 </div>
 
 <div class="card">

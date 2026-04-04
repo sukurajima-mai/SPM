@@ -17,9 +17,23 @@ def get_conn() -> sqlite3.Connection:
 # 初始化
 # ─────────────────────────────────────────────
 
+def upgrade_db():
+    """对已存在的数据库进行结构升级（幂等）。"""
+    conn = get_conn()
+    # 为 users 表追加 is_active 列（旧库可能没有）
+    try:
+        conn.execute("ALTER TABLE users ADD COLUMN is_active INTEGER DEFAULT 1")
+        conn.execute("UPDATE users SET is_active=1 WHERE is_active IS NULL")
+        conn.commit()
+    except Exception:
+        pass  # 列已存在，忽略
+    conn.close()
+
+
 def init_db():
     """建表 + 注入种子数据（幂等）。"""
     if os.path.exists(DB_PATH):
+        upgrade_db()
         return
 
     conn = get_conn()
@@ -51,7 +65,8 @@ def init_db():
         password      TEXT    NOT NULL,
         role          TEXT    NOT NULL,
         city          TEXT,
-        enterprise_id INTEGER REFERENCES enterprises(id)
+        enterprise_id INTEGER REFERENCES enterprises(id),
+        is_active     INTEGER DEFAULT 1
     );
 
     CREATE TABLE IF NOT EXISTS reports (
@@ -173,7 +188,7 @@ def login(username: str, password: str) -> dict | None:
                   e.registered_employees
            FROM users u
            LEFT JOIN enterprises e ON u.enterprise_id = e.id
-           WHERE u.username=? AND u.password=?""",
+           WHERE u.username=? AND u.password=? AND u.is_active=1""",
         (username, password)
     ).fetchone()
     conn.close()
@@ -642,6 +657,112 @@ def province_correct_report(report_id: int, new_current: int,
     conn.commit()
     conn.close()
     return True, f"报表 ID={report_id} 纠错已保存，操作已记录审计日志"
+
+
+# ─────────────────────────────────────────────
+# 用户管理（省级）
+# ─────────────────────────────────────────────
+
+def get_all_users() -> list[dict]:
+    conn = get_conn()
+    rows = conn.execute(
+        """SELECT u.*, e.name AS enterprise_name, e.city AS enterprise_city
+           FROM users u
+           LEFT JOIN enterprises e ON u.enterprise_id = e.id
+           ORDER BY u.role, u.id"""
+    ).fetchall()
+    conn.close()
+    return [dict(r) for r in rows]
+
+
+def create_enterprise_user(username: str, password: str,
+                           enterprise_id: int) -> tuple[bool, str]:
+    conn = get_conn()
+    if conn.execute("SELECT id FROM users WHERE username=?", (username,)).fetchone():
+        conn.close()
+        return False, f"用户名「{username}」已存在"
+    if not conn.execute("SELECT id FROM enterprises WHERE id=?", (enterprise_id,)).fetchone():
+        conn.close()
+        return False, "所选企业不存在"
+    conn.execute(
+        "INSERT INTO users (username, password, role, enterprise_id, is_active) VALUES (?,?,?,?,1)",
+        (username, password, "enterprise", enterprise_id)
+    )
+    conn.commit()
+    conn.close()
+    return True, f"账号「{username}」创建成功"
+
+
+def toggle_user_active(user_id: int) -> tuple[bool, str]:
+    conn = get_conn()
+    row = conn.execute("SELECT * FROM users WHERE id=?", (user_id,)).fetchone()
+    if not row:
+        conn.close()
+        return False, "用户不存在"
+    if row["role"] in ("province",):
+        conn.close()
+        return False, "不可停用省级管理员账号"
+    # 停用前校验：有未完结报表则不可停用
+    if row["is_active"] == 1 and row["enterprise_id"]:
+        active_reports = conn.execute(
+            """SELECT COUNT(*) AS cnt FROM reports
+               WHERE enterprise_id=? AND status IN ('submitted','city_approved')""",
+            (row["enterprise_id"],)
+        ).fetchone()["cnt"]
+        if active_reports > 0:
+            conn.close()
+            return False, f"该企业有 {active_reports} 份报表正在审核流程中，不可停用账号"
+    new_active = 0 if row["is_active"] else 1
+    conn.execute("UPDATE users SET is_active=? WHERE id=?", (new_active, user_id))
+    conn.commit()
+    conn.close()
+    label = "已启用" if new_active else "已停用"
+    return True, f"账号「{row['username']}」{label}"
+
+
+# ─────────────────────────────────────────────
+# 企业备案新增
+# ─────────────────────────────────────────────
+
+def create_enterprise(name: str, org_code: str, city: str, industry: str,
+                      contact: str, registered_employees: int) -> tuple[bool, str]:
+    conn = get_conn()
+    if conn.execute("SELECT id FROM enterprises WHERE org_code=?", (org_code,)).fetchone():
+        conn.close()
+        return False, f"组织机构代码「{org_code}」已存在"
+    cur = conn.execute(
+        "INSERT INTO enterprises (name, org_code, city, industry, contact, registered_employees) VALUES (?,?,?,?,?,?)",
+        (name, org_code, city, industry, contact, registered_employees)
+    )
+    conn.commit()
+    conn.close()
+    return True, f"企业「{name}」备案成功（ID={cur.lastrowid}）"
+
+
+# ─────────────────────────────────────────────
+# 通知编辑
+# ─────────────────────────────────────────────
+
+def update_notification(notif_id: int, title: str, content: str,
+                        operator_role: str, operator_city=None) -> tuple[bool, str]:
+    conn = get_conn()
+    row = conn.execute("SELECT * FROM notifications WHERE id=? AND is_deleted=0", (notif_id,)).fetchone()
+    if not row:
+        conn.close()
+        return False, "通知不存在或已删除"
+    if operator_role == "city":
+        if row["publisher_role"] != "city" or row["publisher_city"] != operator_city:
+            conn.close()
+            return False, "无权编辑该通知"
+    elif operator_role == "province":
+        if row["publisher_role"] != "province":
+            conn.close()
+            return False, "无权编辑其他机构发布的通知"
+    conn.execute("UPDATE notifications SET title=?, content=? WHERE id=?",
+                 (title, content, notif_id))
+    conn.commit()
+    conn.close()
+    return True, "通知已更新"
 
 
 def publish_notification(title, content, publisher, publisher_city=None) -> int:
