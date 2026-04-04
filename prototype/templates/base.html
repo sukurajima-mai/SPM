@@ -34,6 +34,7 @@
           {% if session.user.role == 'enterprise' %}企业端{% elif session.user.role == 'city' %}市级端{% else %}省级端{% endif %}
         </span>
       </span>
+      <a href="{{ url_for('change_password') }}" class="btn btn-sm btn-outline-light">改密码</a>
       <a href="{{ url_for('logout') }}" class="btn btn-sm btn-outline-light">退出</a>
     </div>
     {% endif %}
@@ -49,6 +50,7 @@
           <li class="nav-item"><a class="nav-link {% if request.endpoint == 'enterprise.dashboard' %}active{% endif %}" href="{{ url_for('enterprise.dashboard') }}">&#x1F3E0; 工作台</a></li>
           <li class="nav-item"><a class="nav-link {% if request.endpoint == 'enterprise.submit' %}active{% endif %}" href="{{ url_for('enterprise.submit') }}">&#x1F4DD; 数据填报</a></li>
           <li class="nav-item"><a class="nav-link {% if request.endpoint == 'enterprise.reports' %}active{% endif %}" href="{{ url_for('enterprise.reports') }}">&#x1F4CB; 我的报表</a></li>
+          <li class="nav-item"><a class="nav-link {% if request.endpoint == 'enterprise.notifications' %}active{% endif %}" href="{{ url_for('enterprise.notifications') }}">&#x1F4E2; 通知公告</a></li>
         {% elif session.user.role == 'city' %}
           <li class="nav-item"><a class="nav-link {% if request.endpoint == 'city.dashboard' %}active{% endif %}" href="{{ url_for('city.dashboard') }}">&#x1F3D9; 待审核</a></li>
           <li class="nav-item"><a class="nav-link {% if request.endpoint == 'city.history' %}active{% endif %}" href="{{ url_for('city.history') }}">&#x1F4DC; 已审记录</a></li>
@@ -60,6 +62,7 @@
           <li class="nav-item"><a class="nav-link {% if request.endpoint == 'province.enterprises' %}active{% endif %}" href="{{ url_for('province.enterprises') }}">&#x1F3E2; 企业备案</a></li>
           <li class="nav-item"><a class="nav-link {% if request.endpoint == 'province.notify' %}active{% endif %}" href="{{ url_for('province.notify') }}">&#x1F4E3; 发布通知</a></li>
           <li class="nav-item"><a class="nav-link {% if request.endpoint == 'province.audit' %}active{% endif %}" href="{{ url_for('province.audit') }}">&#x1F50D; 审计日志</a></li>
+          <li class="nav-item"><a class="nav-link {% if request.endpoint == 'province.analytics' %}active{% endif %}" href="{{ url_for('province.analytics') }}">&#x1F4C8; 数据大屏</a></li>
         {% endif %}
       </ul>
     </nav>

@@ -1,6 +1,8 @@
 """Flask 应用主入口 — 云南省企业就业失业数据采集系统（原型）"""
+import csv
+import io
 from flask import (Flask, Blueprint, render_template, request, redirect,
-                   url_for, session, flash)
+                   url_for, session, flash, Response)
 from functools import wraps
 import db
 
@@ -68,6 +70,25 @@ def logout():
     return redirect(url_for("login"))
 
 
+@app.route("/change_password", methods=["GET", "POST"])
+@login_required
+def change_password():
+    if request.method == "POST":
+        old_pw  = request.form.get("old_password", "")
+        new_pw  = request.form.get("new_password", "")
+        confirm = request.form.get("confirm_password", "")
+        if not new_pw or len(new_pw) < 6:
+            flash("新密码长度至少为 6 位", "danger")
+        elif new_pw != confirm:
+            flash("两次输入的新密码不一致", "danger")
+        else:
+            ok, msg = db.change_password(session["user"]["username"], old_pw, new_pw)
+            flash(msg, "success" if ok else "danger")
+            if ok:
+                return redirect(url_for("index"))
+    return render_template("change_password.html", user=session["user"])
+
+
 # ─────────────────────────────────────────────
 # 企业端
 # ─────────────────────────────────────────────
@@ -123,6 +144,14 @@ def reports():
     user = session["user"]
     reports = db.get_my_reports(user["enterprise_id"])
     return render_template("enterprise/reports.html", user=user, reports=reports)
+
+
+@enterprise.route("/notifications")
+def notifications():
+    user = session["user"]
+    city = user.get("enterprise_city") or user.get("city")
+    notices = db.get_notifications(city)
+    return render_template("enterprise/notifications.html", user=user, notices=notices)
 
 
 app.register_blueprint(enterprise)
@@ -194,6 +223,14 @@ def notify():
         flash("标题和内容不能为空", "danger")
     notices = db.get_notifications(user["city"])
     return render_template("city/notify.html", user=user, notices=notices)
+
+
+@city_bp.route("/notify/<int:notif_id>/delete", methods=["POST"])
+def delete_notify(notif_id):
+    user = session["user"]
+    ok, msg = db.delete_notification(notif_id, "city", user["city"])
+    flash(msg, "success" if ok else "danger")
+    return redirect(url_for("city.notify"))
 
 
 app.register_blueprint(city_bp)
@@ -284,6 +321,13 @@ def toggle_period(period_id):
     return redirect(url_for("province.periods"))
 
 
+@province_bp.route("/analytics")
+def analytics():
+    user = session["user"]
+    data = db.get_analytics_data()
+    return render_template("province/analytics.html", user=user, data=data)
+
+
 @province_bp.route("/audit")
 def audit():
     user = session["user"]
@@ -313,6 +357,81 @@ def notify():
         flash("标题和内容不能为空", "danger")
     notices = db.get_notifications()
     return render_template("province/notify.html", user=user, notices=notices)
+
+
+@province_bp.route("/notify/<int:notif_id>/delete", methods=["POST"])
+def delete_notify(notif_id):
+    user = session["user"]
+    ok, msg = db.delete_notification(notif_id, "province")
+    flash(msg, "success" if ok else "danger")
+    return redirect(url_for("province.notify"))
+
+
+@province_bp.route("/export")
+def export_csv():
+    user      = session["user"]
+    status    = request.args.get("status") or None
+    city      = request.args.get("city") or None
+    period_id = request.args.get("period_id", type=int)
+    reports   = db.get_all_reports(status, city, period_id)
+
+    STATUS_ZH = {
+        "draft": "草稿", "submitted": "待市审",
+        "city_approved": "待省审", "rejected": "已退回",
+        "province_approved": "已通过",
+    }
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow(["报表ID", "企业名称", "城市", "行业", "调查期",
+                     "建档期人数", "调查期人数", "变动人数",
+                     "减少类型", "减少原因", "状态", "提交时间", "审核意见"])
+    for r in reports:
+        diff = (r["employees_current"] or 0) - (r["employees_on_record"] or 0)
+        writer.writerow([
+            r["id"], r["enterprise_name"], r["city"], r["industry"],
+            r["period_name"], r["employees_on_record"], r["employees_current"],
+            diff, r["reason_type"] or "", r["reason"] or "",
+            STATUS_ZH.get(r["status"], r["status"]),
+            r["submitted_at"] or "", r["city_comment"] or "",
+        ])
+
+    output = buf.getvalue()
+    # UTF-8 BOM 确保 Excel 正确识别中文
+    response = Response(
+        "\ufeff" + output,
+        mimetype="text/csv; charset=utf-8",
+        headers={"Content-Disposition": "attachment; filename=reports_export.csv"}
+    )
+    return response
+
+
+@province_bp.route("/correct/<int:report_id>", methods=["GET", "POST"])
+def correct(report_id):
+    user = session["user"]
+    report = db.get_report_detail(report_id)
+    if not report:
+        flash("报表不存在", "danger")
+        return redirect(url_for("province.reports"))
+    if report["status"] != "province_approved":
+        flash("仅允许对省级已通过的报表进行纠错", "warning")
+        return redirect(url_for("province.report_detail", report_id=report_id))
+
+    if request.method == "POST":
+        new_current     = request.form.get("employees_current", type=int)
+        new_reason_type = request.form.get("reason_type", "").strip() or None
+        new_reason      = request.form.get("reason", "").strip() or None
+
+        if new_current is None or new_current < 0:
+            flash("请输入有效的调查期人数", "danger")
+        else:
+            ok, msg = db.province_correct_report(
+                report_id, new_current, new_reason_type, new_reason, user["username"]
+            )
+            flash(msg, "success" if ok else "danger")
+            if ok:
+                return redirect(url_for("province.report_detail", report_id=report_id))
+
+    return render_template("province/correct.html", user=user, report=report)
 
 
 app.register_blueprint(province_bp)

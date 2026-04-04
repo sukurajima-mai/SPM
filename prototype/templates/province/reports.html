@@ -101,5 +101,9 @@
     {% endif %}
   </div>
 </div>
-<div class="mt-2 text-muted small">共 {{ reports|length }} 条记录</div>
+<div class="mt-2 d-flex justify-content-between align-items-center">
+  <span class="text-muted small">共 {{ reports|length }} 条记录</span>
+  <a href="{{ url_for('province.export_csv', status=filter_status or '', city=filter_city or '', period_id=filter_period or '') }}"
+     class="btn btn-sm btn-outline-success">&#x2B07; 导出 CSV</a>
+</div>
 {% endblock %}

@@ -1,0 +1,179 @@
+{% extends "base.html" %}
+{% block title %}数据分析大屏{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+  <h5 class="fw-bold mb-0">&#x1F4C8; 数据分析大屏</h5>
+  <span class="text-muted small">数据实时生成，仅统计已审核报表</span>
+</div>
+
+<div class="row g-4">
+
+  <!-- 企业城市分布 -->
+  <div class="col-md-5">
+    <div class="card h-100">
+      <div class="card-header fw-semibold">各市企业数量分布</div>
+      <div class="card-body d-flex align-items-center justify-content-center">
+        <canvas id="cityPieChart" height="260"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- 报表状态分布 -->
+  <div class="col-md-7">
+    <div class="card h-100">
+      <div class="card-header fw-semibold">报表状态分布</div>
+      <div class="card-body">
+        <canvas id="statusBarChart" height="200"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- 各市建档期 vs 调查期就业人数对比 -->
+  <div class="col-12">
+    <div class="card">
+      <div class="card-header fw-semibold">各市就业人数对比（建档期 vs 调查期，已审报表）</div>
+      <div class="card-body">
+        <canvas id="empBarChart" height="120"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- 调查期提交趋势 -->
+  <div class="col-12">
+    <div class="card">
+      <div class="card-header fw-semibold">各调查期报表提交情况</div>
+      <div class="card-body">
+        <canvas id="trendLineChart" height="120"></canvas>
+      </div>
+    </div>
+  </div>
+
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+<script>
+// ─── 数据注入 ───────────────────────────────────────────────
+const cityEnt   = {{ data.city_ent   | tojson }};
+const cityEmp   = {{ data.city_emp   | tojson }};
+const trendData = {{ data.period_trend | tojson }};
+const statusDist= {{ data.status_dist | tojson }};
+
+const STATUS_LABEL = {
+  draft:             '草稿',
+  submitted:         '待市审',
+  city_approved:     '待省审',
+  rejected:          '已退回',
+  province_approved: '已通过',
+};
+const STATUS_COLOR = {
+  draft:             'rgba(108,117,125,0.7)',
+  submitted:         'rgba(255,193,7,0.8)',
+  city_approved:     'rgba(13,110,253,0.8)',
+  rejected:          'rgba(220,53,69,0.8)',
+  province_approved: 'rgba(25,135,84,0.8)',
+};
+const CITY_COLORS = [
+  'rgba(54,162,235,0.8)',
+  'rgba(255,99,132,0.8)',
+  'rgba(75,192,192,0.8)',
+  'rgba(255,159,64,0.8)',
+  'rgba(153,102,255,0.8)',
+];
+
+// ─── 1. 城市企业分布饼图 ────────────────────────────────────
+new Chart(document.getElementById('cityPieChart'), {
+  type: 'pie',
+  data: {
+    labels: cityEnt.map(d => d.city),
+    datasets: [{
+      data: cityEnt.map(d => d.cnt),
+      backgroundColor: CITY_COLORS.slice(0, cityEnt.length),
+    }]
+  },
+  options: {
+    plugins: {
+      legend: { position: 'right' },
+      tooltip: {
+        callbacks: {
+          label: ctx => ` ${ctx.label}：${ctx.parsed} 家企业`
+        }
+      }
+    }
+  }
+});
+
+// ─── 2. 报表状态柱状图 ──────────────────────────────────────
+new Chart(document.getElementById('statusBarChart'), {
+  type: 'bar',
+  data: {
+    labels: statusDist.map(d => STATUS_LABEL[d.status] || d.status),
+    datasets: [{
+      label: '报表数量',
+      data: statusDist.map(d => d.cnt),
+      backgroundColor: statusDist.map(d => STATUS_COLOR[d.status] || 'rgba(200,200,200,0.7)'),
+    }]
+  },
+  options: {
+    plugins: { legend: { display: false } },
+    scales: {
+      y: { beginAtZero: true, ticks: { stepSize: 1 } }
+    }
+  }
+});
+
+// ─── 3. 各市就业人数对比横向柱状图 ─────────────────────────
+new Chart(document.getElementById('empBarChart'), {
+  type: 'bar',
+  data: {
+    labels: cityEmp.map(d => d.city),
+    datasets: [
+      {
+        label: '建档期人数',
+        data: cityEmp.map(d => d.on_record || 0),
+        backgroundColor: 'rgba(54,162,235,0.7)',
+      },
+      {
+        label: '调查期人数',
+        data: cityEmp.map(d => d.current_emp || 0),
+        backgroundColor: 'rgba(75,192,192,0.7)',
+      }
+    ]
+  },
+  options: {
+    plugins: { legend: { position: 'top' } },
+    scales: { y: { beginAtZero: false } }
+  }
+});
+
+// ─── 4. 调查期提交趋势折线图 ────────────────────────────────
+new Chart(document.getElementById('trendLineChart'), {
+  type: 'line',
+  data: {
+    labels: trendData.map(d => d.period_name),
+    datasets: [
+      {
+        label: '报表总量',
+        data: trendData.map(d => d.total),
+        borderColor: 'rgba(54,162,235,1)',
+        backgroundColor: 'rgba(54,162,235,0.1)',
+        tension: 0.3, fill: true,
+      },
+      {
+        label: '已提交',
+        data: trendData.map(d => d.submitted),
+        borderColor: 'rgba(25,135,84,1)',
+        backgroundColor: 'rgba(25,135,84,0.1)',
+        tension: 0.3, fill: true,
+      }
+    ]
+  },
+  options: {
+    plugins: { legend: { position: 'top' } },
+    scales: { y: { beginAtZero: true, ticks: { stepSize: 1 } } }
+  }
+});
+</script>
+{% endblock %}

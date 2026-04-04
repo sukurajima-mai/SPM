@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}省级纠错 — 报表 #{{ report.id }}{% endblock %}
+
+{% block content %}
+<div class="d-flex align-items-center gap-2 mb-4">
+  <a href="{{ url_for('province.report_detail', report_id=report.id) }}"
+     class="btn btn-sm btn-outline-secondary">&#x2190; 返回详情</a>
+  <h5 class="fw-bold mb-0">&#x270F;&#xFE0F; 省级纠错 — 报表 #{{ report.id }}</h5>
+</div>
+
+<div class="alert alert-warning">
+  <strong>注意：</strong>纠错操作将修改已终审数据，原始值将强制记录至审计日志，且不可撤销。请谨慎操作。
+</div>
+
+<div class="row">
+  <div class="col-md-5">
+    <div class="card mb-3">
+      <div class="card-header fw-semibold text-muted">当前数据（只读）</div>
+      <div class="card-body">
+        <table class="table table-sm mb-0">
+          <tr><th class="text-muted" style="width:45%">企业</th><td>{{ report.enterprise_name }}</td></tr>
+          <tr><th class="text-muted">城市</th><td>{{ report.city }}</td></tr>
+          <tr><th class="text-muted">调查期</th><td>{{ report.period_name }}</td></tr>
+          <tr><th class="text-muted">建档期人数</th><td>{{ report.employees_on_record }}</td></tr>
+          <tr><th class="text-muted">调查期人数</th><td><strong>{{ report.employees_current }}</strong></td></tr>
+          <tr><th class="text-muted">减少类型</th><td>{{ report.reason_type or '—' }}</td></tr>
+          <tr><th class="text-muted">减少原因</th><td>{{ report.reason or '—' }}</td></tr>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-md-7">
+    <div class="card">
+      <div class="card-header fw-semibold">纠错修改</div>
+      <div class="card-body">
+        <form method="post">
+          <div class="mb-3">
+            <label class="form-label fw-semibold">
+              调查期在职人数 <span class="text-danger">*</span>
+            </label>
+            <input type="number" name="employees_current" class="form-control"
+                   value="{{ report.employees_current }}" min="0" required>
+            <div class="form-text">建档期人数：{{ report.employees_on_record }}</div>
+          </div>
+          <div class="mb-3">
+            <label class="form-label fw-semibold">就业减少类型</label>
+            <select name="reason_type" class="form-select">
+              <option value="">— 无 —</option>
+              {% for opt in ['自然减员','经济性裁员','政策性裁员','企业关闭','其他'] %}
+              <option value="{{ opt }}" {% if report.reason_type == opt %}selected{% endif %}>{{ opt }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="mb-4">
+            <label class="form-label fw-semibold">减少原因说明</label>
+            <textarea name="reason" class="form-control" rows="3"
+                      placeholder="如有减少请说明原因">{{ report.reason or '' }}</textarea>
+          </div>
+          <div class="d-flex gap-2">
+            <button type="submit" class="btn btn-warning">确认纠错（记录审计）</button>
+            <a href="{{ url_for('province.report_detail', report_id=report.id) }}"
+               class="btn btn-outline-secondary">取消</a>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

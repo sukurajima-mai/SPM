@@ -531,6 +531,119 @@ def get_notifications(city=None) -> list[dict]:
     return [dict(r) for r in rows]
 
 
+def change_password(username: str, old_password: str, new_password: str) -> tuple[bool, str]:
+    conn = get_conn()
+    row = conn.execute(
+        "SELECT id FROM users WHERE username=? AND password=?", (username, old_password)
+    ).fetchone()
+    if not row:
+        conn.close()
+        return False, "当前密码错误"
+    conn.execute("UPDATE users SET password=? WHERE username=?", (new_password, username))
+    conn.commit()
+    conn.close()
+    return True, "密码修改成功"
+
+
+def get_analytics_data() -> dict:
+    """为省级数据大屏提供汇总数据。"""
+    conn = get_conn()
+
+    # 各市企业数量
+    city_ent = conn.execute(
+        "SELECT city, COUNT(*) AS cnt FROM enterprises GROUP BY city ORDER BY city"
+    ).fetchall()
+
+    # 各市就业人数（建档期 vs 调查期，仅取 province_approved 和 city_approved 报表）
+    city_emp = conn.execute("""
+        SELECT e.city,
+               SUM(r.employees_on_record) AS on_record,
+               SUM(r.employees_current)   AS current_emp
+        FROM reports r
+        JOIN enterprises e ON r.enterprise_id = e.id
+        WHERE r.status IN ('city_approved','province_approved')
+        GROUP BY e.city ORDER BY e.city
+    """).fetchall()
+
+    # 近6个调查期每期提交量（趋势）
+    period_trend = conn.execute("""
+        SELECT sp.name AS period_name,
+               COUNT(r.id) AS total,
+               SUM(CASE WHEN r.status != 'draft' THEN 1 ELSE 0 END) AS submitted
+        FROM survey_periods sp
+        LEFT JOIN reports r ON r.period_id = sp.id
+        GROUP BY sp.id ORDER BY sp.id DESC LIMIT 6
+    """).fetchall()
+
+    # 报表状态分布
+    status_dist = conn.execute(
+        "SELECT status, COUNT(*) AS cnt FROM reports GROUP BY status"
+    ).fetchall()
+
+    conn.close()
+    return {
+        "city_ent":    [dict(r) for r in city_ent],
+        "city_emp":    [dict(r) for r in city_emp],
+        "period_trend": list(reversed([dict(r) for r in period_trend])),
+        "status_dist": [dict(r) for r in status_dist],
+    }
+
+
+def delete_notification(notif_id: int, operator_role: str, operator_city=None) -> tuple[bool, str]:
+    """逻辑删除通知；省级可删省级通知，市级只能删自己城市发布的通知。"""
+    conn = get_conn()
+    row = conn.execute("SELECT * FROM notifications WHERE id=? AND is_deleted=0", (notif_id,)).fetchone()
+    if not row:
+        conn.close()
+        return False, "通知不存在或已删除"
+    if operator_role == "city":
+        if row["publisher_role"] != "city" or row["publisher_city"] != operator_city:
+            conn.close()
+            return False, "无权删除该通知"
+    elif operator_role == "province":
+        if row["publisher_role"] != "province":
+            conn.close()
+            return False, "无权删除其他机构发布的通知"
+    conn.execute("UPDATE notifications SET is_deleted=1 WHERE id=?", (notif_id,))
+    conn.commit()
+    conn.close()
+    return True, f"通知「{row['title']}」已删除"
+
+
+def province_correct_report(report_id: int, new_current: int,
+                             new_reason_type, new_reason, operator: str) -> tuple[bool, str]:
+    """省级纠错：修改已终审报表数据，原始值强制写入 audit_log。"""
+    conn = get_conn()
+    report = conn.execute("SELECT * FROM reports WHERE id=?", (report_id,)).fetchone()
+    if not report:
+        conn.close()
+        return False, "报表不存在"
+    if report["status"] != "province_approved":
+        conn.close()
+        return False, "仅允许对省级已通过的报表进行纠错"
+
+    old_current      = report["employees_current"]
+    old_reason_type  = report["reason_type"]
+    old_reason       = report["reason"]
+
+    conn.execute(
+        "UPDATE reports SET employees_current=?, reason_type=?, reason=? WHERE id=?",
+        (new_current, new_reason_type or None, new_reason or None, report_id)
+    )
+    detail = (
+        f"纠错：调查期人数 {old_current}→{new_current}；"
+        f"减少类型 {old_reason_type or '无'}→{new_reason_type or '无'}；"
+        f"原因 {old_reason or '无'}→{new_reason or '无'}"
+    )
+    conn.execute(
+        "INSERT INTO audit_log (entity, entity_id, action, detail, operator) VALUES (?,?,?,?,?)",
+        ("reports", report_id, "province_correct", detail, operator)
+    )
+    conn.commit()
+    conn.close()
+    return True, f"报表 ID={report_id} 纠错已保存，操作已记录审计日志"
+
+
 def publish_notification(title, content, publisher, publisher_city=None) -> int:
     role = "city" if publisher_city else "province"
     conn = get_conn()
