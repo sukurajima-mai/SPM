@@ -51,6 +51,7 @@
           <li class="nav-item"><a class="nav-link {% if request.endpoint == 'enterprise.reports' %}active{% endif %}" href="{{ url_for('enterprise.reports') }}">&#x1F4CB; 我的报表</a></li>
         {% elif session.user.role == 'city' %}
           <li class="nav-item"><a class="nav-link {% if request.endpoint == 'city.dashboard' %}active{% endif %}" href="{{ url_for('city.dashboard') }}">&#x1F3D9; 待审核</a></li>
+          <li class="nav-item"><a class="nav-link {% if request.endpoint == 'city.history' %}active{% endif %}" href="{{ url_for('city.history') }}">&#x1F4DC; 已审记录</a></li>
           <li class="nav-item"><a class="nav-link {% if request.endpoint == 'city.notify' %}active{% endif %}" href="{{ url_for('city.notify') }}">&#x1F4E2; 通知管理</a></li>
         {% elif session.user.role == 'province' %}
           <li class="nav-item"><a class="nav-link {% if request.endpoint == 'province.dashboard' %}active{% endif %}" href="{{ url_for('province.dashboard') }}">&#x1F4CA; 数据汇总</a></li>
@@ -58,6 +59,7 @@
           <li class="nav-item"><a class="nav-link {% if request.endpoint == 'province.periods' %}active{% endif %}" href="{{ url_for('province.periods') }}">&#x1F5D3; 调查期管理</a></li>
           <li class="nav-item"><a class="nav-link {% if request.endpoint == 'province.enterprises' %}active{% endif %}" href="{{ url_for('province.enterprises') }}">&#x1F3E2; 企业备案</a></li>
           <li class="nav-item"><a class="nav-link {% if request.endpoint == 'province.notify' %}active{% endif %}" href="{{ url_for('province.notify') }}">&#x1F4E3; 发布通知</a></li>
+          <li class="nav-item"><a class="nav-link {% if request.endpoint == 'province.audit' %}active{% endif %}" href="{{ url_for('province.audit') }}">&#x1F50D; 审计日志</a></li>
         {% endif %}
       </ul>
     </nav>

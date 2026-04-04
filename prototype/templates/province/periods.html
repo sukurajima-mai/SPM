@@ -45,7 +45,7 @@
       <div class="card-body p-0">
         <table class="table table-hover mb-0">
           <thead>
-            <tr><th>名称</th><th>类型</th><th>开始</th><th>截止</th><th>状态</th></tr>
+            <tr><th>名称</th><th>类型</th><th>开始</th><th>截止</th><th>状态</th><th>操作</th></tr>
           </thead>
           <tbody>
           {% for p in periods %}
@@ -64,6 +64,15 @@
               {% else %}
               <span class="badge bg-secondary">已截止</span>
               {% endif %}
+            </td>
+            <td>
+              <form method="post" action="{{ url_for('province.toggle_period', period_id=p.id) }}"
+                    style="display:inline"
+                    onsubmit="return confirm('确认{% if p.is_open %}关闭{% else %}重新开放{% endif %}该调查期？')">
+                <button type="submit" class="btn btn-sm {% if p.is_open %}btn-outline-danger{% else %}btn-outline-success{% endif %}">
+                  {% if p.is_open %}关闭{% else %}开放{% endif %}
+                </button>
+              </form>
             </td>
           </tr>
           {% endfor %}

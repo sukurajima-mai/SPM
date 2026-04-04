@@ -98,6 +98,7 @@ def dashboard():
 def submit():
     user = session["user"]
     periods = db.get_open_periods()
+    preselect_period = request.args.get("period_id", type=int)
 
     if request.method == "POST":
         period_id    = int(request.form.get("period_id", 0))
@@ -113,7 +114,8 @@ def submit():
         if ok:
             return redirect(url_for("enterprise.reports"))
 
-    return render_template("enterprise/submit.html", user=user, periods=periods)
+    return render_template("enterprise/submit.html", user=user, periods=periods,
+                           preselect_period=preselect_period)
 
 
 @enterprise.route("/reports")
@@ -170,6 +172,13 @@ def review(report_id):
                                user["username"], user["city"])
     flash(msg, "success" if ok else "danger")
     return redirect(url_for("city.dashboard"))
+
+
+@city_bp.route("/history")
+def history():
+    user = session["user"]
+    reviewed = db.get_reviewed_reports(user["city"])
+    return render_template("city/history.html", user=user, reviewed=reviewed)
 
 
 @city_bp.route("/notify", methods=["GET", "POST"])
@@ -266,6 +275,20 @@ def periods():
         flash("请填写完整信息", "danger")
     all_periods = db.get_survey_periods()
     return render_template("province/periods.html", user=user, periods=all_periods)
+
+
+@province_bp.route("/period/<int:period_id>/toggle", methods=["POST"])
+def toggle_period(period_id):
+    ok, msg = db.toggle_period(period_id)
+    flash(msg, "success" if ok else "danger")
+    return redirect(url_for("province.periods"))
+
+
+@province_bp.route("/audit")
+def audit():
+    user = session["user"]
+    logs = db.get_audit_log(100)
+    return render_template("province/audit.html", user=user, logs=logs)
 
 
 @province_bp.route("/enterprises")

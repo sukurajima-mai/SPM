@@ -17,6 +17,7 @@
           <th>状态</th>
           <th>市局意见</th>
           <th>提交时间</th>
+          <th>操作</th>
         </tr>
       </thead>
       <tbody>
@@ -40,8 +41,18 @@
           {% elif s == 'province_approved' %}<span class="badge bg-success">已通过</span>
           {% else %}<span class="badge bg-light text-dark">{{ s }}</span>{% endif %}
         </td>
-        <td class="text-muted small">{{ r.city_comment or '—' }}</td>
+        <td class="text-muted small">
+          {% if r.city_comment %}
+          <span class="{% if r.status == 'rejected' %}text-danger{% endif %}">{{ r.city_comment }}</span>
+          {% else %}—{% endif %}
+        </td>
         <td class="text-muted small">{{ r.submitted_at or '—' }}</td>
+        <td>
+          {% if r.status in ('rejected', 'draft') and r.is_open %}
+          <a href="{{ url_for('enterprise.submit', period_id=r.period_id) }}"
+             class="btn btn-sm btn-outline-warning">重新填报</a>
+          {% else %}—{% endif %}
+        </td>
       </tr>
       {% endfor %}
       </tbody>

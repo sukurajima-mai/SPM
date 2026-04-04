@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}已审记录{% endblock %}
+
+{% block content %}
+<h5 class="fw-bold mb-4">&#x1F4DC; {{ user.city }}市 — 已审记录</h5>
+
+<div class="card">
+  <div class="card-body p-0">
+    {% if reviewed %}
+    <table class="table table-hover mb-0">
+      <thead>
+        <tr>
+          <th>企业名称</th>
+          <th>行业</th>
+          <th>调查期</th>
+          <th>建档期</th>
+          <th>调查期</th>
+          <th>审核结果</th>
+          <th>审核意见</th>
+          <th>审核时间</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for r in reviewed %}
+      {% set diff = r.employees_current - r.employees_on_record %}
+      <tr>
+        <td>{{ r.enterprise_name }}</td>
+        <td><span class="badge bg-secondary">{{ r.industry }}</span></td>
+        <td class="small">{{ r.period_name }}</td>
+        <td>{{ r.employees_on_record }}</td>
+        <td class="{% if diff < 0 %}text-danger{% elif diff > 0 %}text-success{% endif %}">
+          {{ r.employees_current }}
+          {% if diff != 0 %}<small>({% if diff > 0 %}+{% endif %}{{ diff }})</small>{% endif %}
+        </td>
+        <td>
+          {% if r.status == 'city_approved' %}
+          <span class="badge bg-primary">已通过</span>
+          {% elif r.status == 'rejected' %}
+          <span class="badge bg-danger">已退回</span>
+          {% endif %}
+        </td>
+        <td class="small text-muted">{{ r.city_comment or '—' }}</td>
+        <td class="small text-muted">{{ r.reviewed_at or '—' }}</td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="text-muted p-4 text-center mb-0">暂无已审记录</p>
+    {% endif %}
+  </div>
+</div>
+<div class="mt-2 text-muted small">共 {{ reviewed|length }} 条记录（最近30条）</div>
+{% endblock %}

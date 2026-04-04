@@ -200,6 +200,20 @@ def get_open_periods() -> list[dict]:
     return [dict(r) for r in rows]
 
 
+def toggle_period(period_id: int) -> tuple[bool, str]:
+    conn = get_conn()
+    row = conn.execute("SELECT * FROM survey_periods WHERE id=?", (period_id,)).fetchone()
+    if not row:
+        conn.close()
+        return False, "调查期不存在"
+    new_open = 0 if row["is_open"] else 1
+    conn.execute("UPDATE survey_periods SET is_open=? WHERE id=?", (new_open, period_id))
+    conn.commit()
+    conn.close()
+    label = "已开放" if new_open else "已关闭"
+    return True, f"调查期「{row['name']}」{label}"
+
+
 def create_survey_period(name, period_type, start_date, end_date) -> dict:
     conn = get_conn()
     cur = conn.execute(
@@ -298,6 +312,23 @@ def submit_report(enterprise_id, period_id, employees_current,
 # ─────────────────────────────────────────────
 # 市级端
 # ─────────────────────────────────────────────
+
+def get_reviewed_reports(city: str) -> list[dict]:
+    """市级已处理的报表（通过或退回）。"""
+    conn = get_conn()
+    rows = conn.execute(
+        """SELECT r.*, e.name AS enterprise_name, e.city, e.industry,
+                  sp.name AS period_name
+           FROM reports r
+           JOIN enterprises e ON r.enterprise_id = e.id
+           JOIN survey_periods sp ON r.period_id = sp.id
+           WHERE e.city=? AND r.status IN ('city_approved','rejected')
+           ORDER BY r.reviewed_at DESC LIMIT 30""",
+        (city,)
+    ).fetchall()
+    conn.close()
+    return [dict(r) for r in rows]
+
 
 def get_pending_reports(city: str) -> list[dict]:
     conn = get_conn()
@@ -448,6 +479,20 @@ def get_statistics(period_id=None) -> dict:
         "by_city":   [dict(r) for r in by_city],
         "by_status": [dict(r) for r in by_status],
     }
+
+
+def get_audit_log(limit=50) -> list[dict]:
+    conn = get_conn()
+    rows = conn.execute(
+        """SELECT a.*, r.enterprise_id, e.name AS enterprise_name
+           FROM audit_log a
+           LEFT JOIN reports r ON a.entity='reports' AND a.entity_id=r.id
+           LEFT JOIN enterprises e ON r.enterprise_id=e.id
+           ORDER BY a.operated_at DESC LIMIT ?""",
+        (limit,)
+    ).fetchall()
+    conn.close()
+    return [dict(r) for r in rows]
 
 
 def get_enterprises(city=None) -> list[dict]:
