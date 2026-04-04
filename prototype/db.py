@@ -369,6 +369,35 @@ def review_report(report_id, action, comment, reviewer, reviewer_city) -> tuple[
 # 省级端
 # ─────────────────────────────────────────────
 
+def province_review_report(report_id, action, comment, reviewer) -> tuple[bool, str]:
+    conn = get_conn()
+    report = conn.execute(
+        "SELECT * FROM reports WHERE id=?", (report_id,)
+    ).fetchone()
+
+    if not report:
+        conn.close()
+        return False, "报表不存在"
+    if report["status"] != "city_approved":
+        conn.close()
+        return False, f"报表当前状态为【{report['status']}】，须市局通过后才能省级审核"
+
+    new_status = "province_approved" if action == "approve" else "rejected"
+    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    conn.execute(
+        "UPDATE reports SET status=?, city_comment=?, reviewed_at=? WHERE id=?",
+        (new_status, comment, now, report_id)
+    )
+    conn.execute(
+        "INSERT INTO audit_log (entity, entity_id, action, detail, operator) VALUES (?,?,?,?,?)",
+        ("reports", report_id, f"province_{action}", comment, reviewer)
+    )
+    conn.commit()
+    conn.close()
+    label = "审核通过" if action == "approve" else "已退回"
+    return True, f"报表 ID={report_id} 省级{label}"
+
+
 def get_all_reports(status=None, city=None, period_id=None) -> list[dict]:
     conn = get_conn()
     q = """SELECT r.id, e.name AS enterprise_name, e.city, e.industry,

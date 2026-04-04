@@ -77,9 +77,11 @@ enterprise = Blueprint("enterprise", __name__, url_prefix="/enterprise")
 
 @enterprise.before_request
 def check_enterprise():
-    if "user" not in session or session["user"]["role"] != "enterprise":
-        flash("请以企业账号登录", "warning")
+    if "user" not in session:
         return redirect(url_for("login"))
+    if session["user"]["role"] != "enterprise":
+        flash("权限不足：该页面仅限企业账号访问", "warning")
+        return redirect(url_for("index"))
 
 
 @enterprise.route("/")
@@ -133,9 +135,11 @@ city_bp = Blueprint("city", __name__, url_prefix="/city")
 
 @city_bp.before_request
 def check_city():
-    if "user" not in session or session["user"]["role"] != "city":
-        flash("请以市级账号登录", "warning")
+    if "user" not in session:
         return redirect(url_for("login"))
+    if session["user"]["role"] != "city":
+        flash("权限不足：该页面仅限市级账号访问", "warning")
+        return redirect(url_for("index"))
 
 
 @city_bp.route("/")
@@ -195,9 +199,11 @@ province_bp = Blueprint("province", __name__, url_prefix="/province")
 
 @province_bp.before_request
 def check_province():
-    if "user" not in session or session["user"]["role"] != "province":
-        flash("请以省级账号登录", "warning")
+    if "user" not in session:
         return redirect(url_for("login"))
+    if session["user"]["role"] != "province":
+        flash("权限不足：该页面仅限省级账号访问", "warning")
+        return redirect(url_for("index"))
 
 
 @province_bp.route("/")
@@ -223,6 +229,26 @@ def reports():
                            user=user, reports=reports, periods=periods,
                            filter_status=status, filter_city=city,
                            filter_period=period_id)
+
+
+@province_bp.route("/report/<int:report_id>")
+def report_detail(report_id):
+    user = session["user"]
+    report = db.get_report_detail(report_id)
+    if not report:
+        flash("报表不存在", "danger")
+        return redirect(url_for("province.reports"))
+    return render_template("province/report_detail.html", user=user, report=report)
+
+
+@province_bp.route("/review/<int:report_id>", methods=["POST"])
+def review(report_id):
+    user = session["user"]
+    action  = request.form.get("action")
+    comment = request.form.get("comment", "").strip()
+    ok, msg = db.province_review_report(report_id, action, comment, user["username"])
+    flash(msg, "success" if ok else "danger")
+    return redirect(url_for("province.reports", status="city_approved"))
 
 
 @province_bp.route("/periods", methods=["GET", "POST"])

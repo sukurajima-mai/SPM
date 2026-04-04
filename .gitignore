@@ -1,5 +1,6 @@
 *.pyc
 __pycache__/
+prototype/spm.db
 .DS_Store
 Thumbs.db
 *.tmp

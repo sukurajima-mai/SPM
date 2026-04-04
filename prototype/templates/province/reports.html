@@ -57,6 +57,7 @@
           <th>状态</th>
           <th>市局意见</th>
           <th>提交时间</th>
+          <th>操作</th>
         </tr>
       </thead>
       <tbody>
@@ -85,6 +86,12 @@
         </td>
         <td class="small text-muted">{{ r.city_comment or '—' }}</td>
         <td class="small text-muted">{{ r.submitted_at or '—' }}</td>
+        <td>
+          {% if r.status == 'city_approved' %}
+          <a href="{{ url_for('province.report_detail', report_id=r.id) }}"
+             class="btn btn-sm btn-outline-primary">审核</a>
+          {% else %}—{% endif %}
+        </td>
       </tr>
       {% endfor %}
       </tbody>

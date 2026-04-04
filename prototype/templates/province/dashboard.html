@@ -15,6 +15,15 @@
   </form>
 </div>
 
+<!-- 待省审快捷入口 -->
+{% set pending_province = stats.by_status | selectattr('status', 'equalto', 'city_approved') | list %}
+{% if pending_province and pending_province[0].cnt > 0 %}
+<div class="alert alert-primary d-flex align-items-center justify-content-between mb-4">
+  <span>&#x1F514; 有 <strong>{{ pending_province[0].cnt }}</strong> 份报表已通过市局审核，等待省级审批</span>
+  <a href="{{ url_for('province.reports', status='city_approved') }}" class="btn btn-sm btn-primary">立即审核</a>
+</div>
+{% endif %}
+
 <!-- 按城市汇总 -->
 <div class="card mb-4">
   <div class="card-header fw-semibold">各市填报情况</div>
