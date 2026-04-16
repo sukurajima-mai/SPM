@@ -36,6 +36,8 @@
           <span class="badge bg-success">省级通过</span>
           {% elif log.action == 'province_reject' %}
           <span class="badge bg-danger">省级退回</span>
+          {% elif log.action == 'province_correct' %}
+          <span class="badge bg-warning text-dark">省级纠错</span>
           {% else %}
           <span class="badge bg-light text-dark">{{ log.action }}</span>
           {% endif %}

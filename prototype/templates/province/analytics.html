@@ -7,7 +7,13 @@
   <span class="text-muted small">数据实时生成，仅统计已审核报表</span>
 </div>
 
-<div class="row g-4">
+<!-- 图表加载中占位 -->
+<div id="chartLoading" class="text-center py-5 text-muted">
+  <div class="spinner-border spinner-border-sm me-2" role="status"></div>
+  图表加载中，请稍候…
+</div>
+
+<div id="chartContainer" class="row g-4" style="display:none !important">
 
   <!-- 企业城市分布 -->
   <div class="col-md-5">
@@ -83,97 +89,110 @@ const CITY_COLORS = [
   'rgba(153,102,255,0.8)',
 ];
 
-// ─── 1. 城市企业分布饼图 ────────────────────────────────────
-new Chart(document.getElementById('cityPieChart'), {
-  type: 'pie',
-  data: {
-    labels: cityEnt.map(d => d.city),
-    datasets: [{
-      data: cityEnt.map(d => d.cnt),
-      backgroundColor: CITY_COLORS.slice(0, cityEnt.length),
-    }]
-  },
-  options: {
-    plugins: {
-      legend: { position: 'right' },
-      tooltip: {
-        callbacks: {
-          label: ctx => ` ${ctx.label}：${ctx.parsed} 家企业`
+// ─── 图表初始化（Chart.js 同步加载完后立即执行）─────────────
+function initCharts() {
+  document.getElementById('chartLoading').style.display = 'none';
+  document.getElementById('chartContainer').style.removeProperty('display');
+
+  // 1. 城市企业分布饼图
+  new Chart(document.getElementById('cityPieChart'), {
+    type: 'pie',
+    data: {
+      labels: cityEnt.map(d => d.city),
+      datasets: [{
+        data: cityEnt.map(d => d.cnt),
+        backgroundColor: CITY_COLORS.slice(0, cityEnt.length),
+      }]
+    },
+    options: {
+      plugins: {
+        legend: { position: 'right' },
+        tooltip: {
+          callbacks: {
+            label: ctx => ` ${ctx.label}：${ctx.parsed} 家企业`
+          }
         }
       }
     }
-  }
-});
+  });
 
-// ─── 2. 报表状态柱状图 ──────────────────────────────────────
-new Chart(document.getElementById('statusBarChart'), {
-  type: 'bar',
-  data: {
-    labels: statusDist.map(d => STATUS_LABEL[d.status] || d.status),
-    datasets: [{
-      label: '报表数量',
-      data: statusDist.map(d => d.cnt),
-      backgroundColor: statusDist.map(d => STATUS_COLOR[d.status] || 'rgba(200,200,200,0.7)'),
-    }]
-  },
-  options: {
-    plugins: { legend: { display: false } },
-    scales: {
-      y: { beginAtZero: true, ticks: { stepSize: 1 } }
+  // 2. 报表状态柱状图
+  new Chart(document.getElementById('statusBarChart'), {
+    type: 'bar',
+    data: {
+      labels: statusDist.map(d => STATUS_LABEL[d.status] || d.status),
+      datasets: [{
+        label: '报表数量',
+        data: statusDist.map(d => d.cnt),
+        backgroundColor: statusDist.map(d => STATUS_COLOR[d.status] || 'rgba(200,200,200,0.7)'),
+      }]
+    },
+    options: {
+      plugins: { legend: { display: false } },
+      scales: {
+        y: { beginAtZero: true, ticks: { stepSize: 1 } }
+      }
     }
-  }
-});
+  });
 
-// ─── 3. 各市就业人数对比横向柱状图 ─────────────────────────
-new Chart(document.getElementById('empBarChart'), {
-  type: 'bar',
-  data: {
-    labels: cityEmp.map(d => d.city),
-    datasets: [
-      {
-        label: '建档期人数',
-        data: cityEmp.map(d => d.on_record || 0),
-        backgroundColor: 'rgba(54,162,235,0.7)',
-      },
-      {
-        label: '调查期人数',
-        data: cityEmp.map(d => d.current_emp || 0),
-        backgroundColor: 'rgba(75,192,192,0.7)',
-      }
-    ]
-  },
-  options: {
-    plugins: { legend: { position: 'top' } },
-    scales: { y: { beginAtZero: false } }
-  }
-});
+  // 3. 各市就业人数对比柱状图
+  new Chart(document.getElementById('empBarChart'), {
+    type: 'bar',
+    data: {
+      labels: cityEmp.map(d => d.city),
+      datasets: [
+        {
+          label: '建档期人数',
+          data: cityEmp.map(d => d.on_record || 0),
+          backgroundColor: 'rgba(54,162,235,0.7)',
+        },
+        {
+          label: '调查期人数',
+          data: cityEmp.map(d => d.current_emp || 0),
+          backgroundColor: 'rgba(75,192,192,0.7)',
+        }
+      ]
+    },
+    options: {
+      plugins: { legend: { position: 'top' } },
+      scales: { y: { beginAtZero: false } }
+    }
+  });
 
-// ─── 4. 调查期提交趋势折线图 ────────────────────────────────
-new Chart(document.getElementById('trendLineChart'), {
-  type: 'line',
-  data: {
-    labels: trendData.map(d => d.period_name),
-    datasets: [
-      {
-        label: '报表总量',
-        data: trendData.map(d => d.total),
-        borderColor: 'rgba(54,162,235,1)',
-        backgroundColor: 'rgba(54,162,235,0.1)',
-        tension: 0.3, fill: true,
-      },
-      {
-        label: '已提交',
-        data: trendData.map(d => d.submitted),
-        borderColor: 'rgba(25,135,84,1)',
-        backgroundColor: 'rgba(25,135,84,0.1)',
-        tension: 0.3, fill: true,
-      }
-    ]
-  },
-  options: {
-    plugins: { legend: { position: 'top' } },
-    scales: { y: { beginAtZero: true, ticks: { stepSize: 1 } } }
-  }
-});
+  // 4. 调查期提交趋势折线图
+  new Chart(document.getElementById('trendLineChart'), {
+    type: 'line',
+    data: {
+      labels: trendData.map(d => d.period_name),
+      datasets: [
+        {
+          label: '报表总量',
+          data: trendData.map(d => d.total),
+          borderColor: 'rgba(54,162,235,1)',
+          backgroundColor: 'rgba(54,162,235,0.1)',
+          tension: 0.3, fill: true,
+        },
+        {
+          label: '已提交',
+          data: trendData.map(d => d.submitted),
+          borderColor: 'rgba(25,135,84,1)',
+          backgroundColor: 'rgba(25,135,84,0.1)',
+          tension: 0.3, fill: true,
+        }
+      ]
+    },
+    options: {
+      plugins: { legend: { position: 'top' } },
+      scales: { y: { beginAtZero: true, ticks: { stepSize: 1 } } }
+    }
+  });
+}
+
+if (typeof Chart !== 'undefined') {
+  initCharts();
+} else {
+  document.getElementById('chartLoading').innerHTML =
+    '&#x26A0; 图表库加载失败，请检查网络后刷新。';
+}
 </script>
 {% endblock %}
