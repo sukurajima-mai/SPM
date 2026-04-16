@@ -2,6 +2,12 @@
 import sqlite3
 import os
 from datetime import datetime
+from werkzeug.security import generate_password_hash, check_password_hash
+
+
+def _is_hashed(password: str) -> bool:
+    """判断密码字符串是否已经是哈希值（werkzeug 格式）。"""
+    return password.startswith(("pbkdf2:", "scrypt:", "bcrypt:"))
 
 DB_PATH = os.path.join(os.path.dirname(__file__), "spm.db")
 
@@ -20,13 +26,20 @@ def get_conn() -> sqlite3.Connection:
 def upgrade_db():
     """对已存在的数据库进行结构升级（幂等）。"""
     conn = get_conn()
-    # 为 users 表追加 is_active 列（旧库可能没有）
+    # 追加 is_active 列
     try:
         conn.execute("ALTER TABLE users ADD COLUMN is_active INTEGER DEFAULT 1")
         conn.execute("UPDATE users SET is_active=1 WHERE is_active IS NULL")
         conn.commit()
     except Exception:
-        pass  # 列已存在，忽略
+        pass
+    # 将明文密码迁移为哈希（一次性，幂等）
+    rows = conn.execute("SELECT id, password FROM users").fetchall()
+    for row in rows:
+        if not _is_hashed(row["password"]):
+            conn.execute("UPDATE users SET password=? WHERE id=?",
+                         (generate_password_hash(row["password"]), row["id"]))
+    conn.commit()
     conn.close()
 
 
@@ -128,21 +141,22 @@ def init_db():
         ]
     )
 
-    # 用户
+    # 用户（密码统一哈希存储）
+    _h = generate_password_hash("123456")
     c.executemany(
         "INSERT INTO users (username, password, role, city, enterprise_id) VALUES (?,?,?,?,?)",
         [
-            ("ybyao",       "123456", "enterprise", None,   1),
-            ("yntongye",    "123456", "enterprise", None,   2),
-            ("kmsteel",     "123456", "enterprise", None,   3),
-            ("yninvest",    "123456", "enterprise", None,   4),
-            ("qjagro",      "123456", "enterprise", None,   5),
-            ("yxtobacco",   "123456", "enterprise", None,   6),
-            ("yxuni",       "123456", "enterprise", None,   7),
-            ("km_admin",    "123456", "city",       "昆明", None),
-            ("qj_admin",    "123456", "city",       "曲靖", None),
-            ("yx_admin",    "123456", "city",       "玉溪", None),
-            ("yn_province", "123456", "province",   None,   None),
+            ("ybyao",       _h, "enterprise", None,   1),
+            ("yntongye",    _h, "enterprise", None,   2),
+            ("kmsteel",     _h, "enterprise", None,   3),
+            ("yninvest",    _h, "enterprise", None,   4),
+            ("qjagro",      _h, "enterprise", None,   5),
+            ("yxtobacco",   _h, "enterprise", None,   6),
+            ("yxuni",       _h, "enterprise", None,   7),
+            ("km_admin",    _h, "city",       "昆明", None),
+            ("qj_admin",    _h, "city",       "曲靖", None),
+            ("yx_admin",    _h, "city",       "玉溪", None),
+            ("yn_province", _h, "province",   None,   None),
         ]
     )
 
@@ -188,11 +202,27 @@ def login(username: str, password: str) -> dict | None:
                   e.registered_employees
            FROM users u
            LEFT JOIN enterprises e ON u.enterprise_id = e.id
-           WHERE u.username=? AND u.password=? AND u.is_active=1""",
-        (username, password)
+           WHERE u.username=? AND u.is_active=1""",
+        (username,)
     ).fetchone()
     conn.close()
-    return dict(row) if row else None
+    if row and check_password_hash(row["password"], password):
+        return dict(row)
+    return None
+
+
+def log_login(username: str, success: bool, ip: str = "") -> None:
+    """记录登录事件到审计日志。"""
+    conn = get_conn()
+    conn.execute(
+        "INSERT INTO audit_log (entity, entity_id, action, detail, operator) VALUES (?,?,?,?,?)",
+        ("users", None,
+         "login_success" if success else "login_fail",
+         f"IP:{ip}" if ip else "",
+         username)
+    )
+    conn.commit()
+    conn.close()
 
 
 # ─────────────────────────────────────────────
@@ -259,7 +289,8 @@ def get_my_reports(enterprise_id: int) -> list[dict]:
 
 
 def submit_report(enterprise_id, period_id, employees_current,
-                  reason_type, reason, username) -> tuple[bool, str]:
+                  reason_type, reason, username,
+                  save_as_draft: bool = False) -> tuple[bool, str]:
     conn = get_conn()
 
     period = conn.execute(
@@ -277,50 +308,57 @@ def submit_report(enterprise_id, period_id, employees_current,
     ).fetchone()
     employees_on_record = enterprise["registered_employees"]
 
-    if employees_current < employees_on_record:
-        if not reason_type or not reason:
-            conn.close()
-            return False, (
-                f"调查期就业人数({employees_current})少于建档期({employees_on_record})，"
-                "就业减少类型和原因为必填项"
-            )
+    # 暂存时跳过原因校验；正式提交时才强制校验
+    if not save_as_draft:
+        if employees_current < employees_on_record:
+            if not reason_type or not reason:
+                conn.close()
+                return False, (
+                    f"调查期就业人数({employees_current})少于建档期({employees_on_record})，"
+                    "就业减少类型和原因为必填项"
+                )
+
+    target_status = "draft" if save_as_draft else "submitted"
+    submitted_at_val = None if save_as_draft else datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
     existing = conn.execute(
         "SELECT id, status FROM reports WHERE enterprise_id=? AND period_id=?",
         (enterprise_id, period_id)
     ).fetchone()
 
-    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     if existing:
         if existing["status"] not in ("draft", "rejected"):
             conn.close()
             return False, f"该报表当前状态为【{existing['status']}】，不可重复提交"
         conn.execute(
             """UPDATE reports SET employees_on_record=?, employees_current=?,
-               reason_type=?, reason=?, status='submitted',
+               reason_type=?, reason=?, status=?,
                submitted_at=?, city_comment=NULL
                WHERE id=?""",
             (employees_on_record, employees_current, reason_type, reason,
-             now, existing["id"])
+             target_status, submitted_at_val, existing["id"])
         )
         rid = existing["id"]
     else:
         cur = conn.execute(
             """INSERT INTO reports (enterprise_id, period_id, employees_on_record,
                employees_current, reason_type, reason, status, submitted_at)
-               VALUES (?,?,?,?,?,?,'submitted',?)""",
+               VALUES (?,?,?,?,?,?,?,?)""",
             (enterprise_id, period_id, employees_on_record,
-             employees_current, reason_type, reason, now)
+             employees_current, reason_type, reason, target_status, submitted_at_val)
         )
         rid = cur.lastrowid
 
-    conn.execute(
-        "INSERT INTO audit_log (entity, entity_id, action, detail, operator) VALUES (?,?,?,?,?)",
-        ("reports", rid, "submit",
-         f"建档期:{employees_on_record} 调查期:{employees_current}", username)
-    )
+    if not save_as_draft:
+        conn.execute(
+            "INSERT INTO audit_log (entity, entity_id, action, detail, operator) VALUES (?,?,?,?,?)",
+            ("reports", rid, "submit",
+             f"建档期:{employees_on_record} 调查期:{employees_current}", username)
+        )
     conn.commit()
     conn.close()
+    if save_as_draft:
+        return True, f"草稿已保存（ID={rid}）"
     return True, f"报表已提交（ID={rid}），等待市局审核"
 
 
@@ -444,25 +482,44 @@ def province_review_report(report_id, action, comment, reviewer) -> tuple[bool, 
     return True, f"报表 ID={report_id} 省级{label}"
 
 
-def get_all_reports(status=None, city=None, period_id=None) -> list[dict]:
+def get_all_reports(status=None, city=None, period_id=None,
+                    page=None, per_page=20) -> list[dict] | dict:
+    """不传 page 时返回完整列表（兼容导出/测试）；传 page 时返回分页字典。"""
     conn = get_conn()
-    q = """SELECT r.id, e.name AS enterprise_name, e.city, e.industry,
+    select = """SELECT r.id, e.name AS enterprise_name, e.city, e.industry,
                   sp.name AS period_name, r.employees_on_record,
-                  r.employees_current, r.reason_type, r.status,
-                  r.submitted_at, r.city_comment
-           FROM reports r
-           JOIN enterprises e ON r.enterprise_id = e.id
-           JOIN survey_periods sp ON r.period_id = sp.id
-           WHERE 1=1"""
+                  r.employees_current, r.reason_type, r.reason, r.status,
+                  r.submitted_at, r.city_comment"""
+    from_where = """
+        FROM reports r
+        JOIN enterprises e ON r.enterprise_id = e.id
+        JOIN survey_periods sp ON r.period_id = sp.id
+        WHERE 1=1"""
     params = []
     if status:
-        q += " AND r.status=?"; params.append(status)
+        from_where += " AND r.status=?";    params.append(status)
     if city:
-        q += " AND e.city=?";   params.append(city)
+        from_where += " AND e.city=?";      params.append(city)
     if period_id:
-        q += " AND r.period_id=?"; params.append(period_id)
-    q += " ORDER BY e.city, r.submitted_at DESC"
-    rows = conn.execute(q, params).fetchall()
+        from_where += " AND r.period_id=?"; params.append(period_id)
+    order = " ORDER BY e.city, r.submitted_at DESC"
+
+    if page is not None:
+        total = conn.execute(f"SELECT COUNT(*) {from_where}", params).fetchone()[0]
+        rows = conn.execute(
+            f"{select} {from_where}{order} LIMIT ? OFFSET ?",
+            params + [per_page, (page - 1) * per_page]
+        ).fetchall()
+        conn.close()
+        return {
+            "items":    [dict(r) for r in rows],
+            "total":    total,
+            "page":     page,
+            "per_page": per_page,
+            "pages":    max(1, (total + per_page - 1) // per_page),
+        }
+
+    rows = conn.execute(f"{select} {from_where}{order}", params).fetchall()
     conn.close()
     return [dict(r) for r in rows]
 
@@ -483,9 +540,10 @@ def get_statistics(period_id=None) -> dict:
         GROUP BY e.city ORDER BY e.city
     """, p).fetchall()
 
+    ps = "AND period_id=?" if period_id else ""
     by_status = conn.execute(f"""
         SELECT status, COUNT(*) AS cnt
-        FROM reports WHERE 1=1 {pc}
+        FROM reports WHERE 1=1 {ps}
         GROUP BY status
     """, p).fetchall()
 
@@ -548,13 +606,12 @@ def get_notifications(city=None) -> list[dict]:
 
 def change_password(username: str, old_password: str, new_password: str) -> tuple[bool, str]:
     conn = get_conn()
-    row = conn.execute(
-        "SELECT id FROM users WHERE username=? AND password=?", (username, old_password)
-    ).fetchone()
-    if not row:
+    row = conn.execute("SELECT id, password FROM users WHERE username=?", (username,)).fetchone()
+    if not row or not check_password_hash(row["password"], old_password):
         conn.close()
         return False, "当前密码错误"
-    conn.execute("UPDATE users SET password=? WHERE username=?", (new_password, username))
+    conn.execute("UPDATE users SET password=? WHERE username=?",
+                 (generate_password_hash(new_password), username))
     conn.commit()
     conn.close()
     return True, "密码修改成功"
@@ -686,7 +743,7 @@ def create_enterprise_user(username: str, password: str,
         return False, "所选企业不存在"
     conn.execute(
         "INSERT INTO users (username, password, role, enterprise_id, is_active) VALUES (?,?,?,?,1)",
-        (username, password, "enterprise", enterprise_id)
+        (username, generate_password_hash(password), "enterprise", enterprise_id)
     )
     conn.commit()
     conn.close()

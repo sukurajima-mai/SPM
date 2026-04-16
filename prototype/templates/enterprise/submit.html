@@ -57,7 +57,16 @@
         </div>
       </div>
 
-      <button type="submit" class="btn btn-primary w-100">提 交</button>
+      <div class="d-flex gap-2">
+        <button type="submit" name="action" value="submit" class="btn btn-primary flex-fill">
+          &#x1F4E4; 正式提交
+        </button>
+        <button type="submit" name="action" value="draft"
+                class="btn btn-outline-secondary flex-fill"
+                onclick="return confirm('确认暂存草稿？暂存后可继续修改，不会进入审核流程。')">
+          &#x1F4BE; 暂存草稿
+        </button>
+      </div>
     </form>
   </div>
 </div>

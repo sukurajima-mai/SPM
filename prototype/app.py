@@ -1,13 +1,56 @@
 """Flask 应用主入口 — 云南省企业就业失业数据采集系统（原型）"""
 import csv
 import io
+import os
+from datetime import timedelta, datetime
+
+from dotenv import load_dotenv
+load_dotenv()
+
 from flask import (Flask, Blueprint, render_template, request, redirect,
                    url_for, session, flash, Response)
+from flask_wtf.csrf import CSRFProtect
 from functools import wraps
 import db
 
 app = Flask(__name__)
-app.secret_key = "spm-dev-secret-2026"
+app.secret_key = os.environ.get("SECRET_KEY", "spm-dev-secret-2026")
+app.config["PERMANENT_SESSION_LIFETIME"] = timedelta(minutes=30)
+app.config["SESSION_COOKIE_HTTPONLY"] = True
+app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+
+csrf = CSRFProtect(app)
+
+
+# ─────────────────────────────────────────────
+# Session 超时检查
+# ─────────────────────────────────────────────
+
+@app.before_request
+def check_session_timeout():
+    if "user" in session:
+        last = session.get("_last_active")
+        now = datetime.now().timestamp()
+        if last and (now - last) > 1800:  # 30 分钟
+            session.clear()
+            flash("登录已超时，请重新登录", "warning")
+            return redirect(url_for("login"))
+        session["_last_active"] = now
+        session.modified = True
+
+
+# ─────────────────────────────────────────────
+# 错误处理
+# ─────────────────────────────────────────────
+
+@app.errorhandler(404)
+def page_not_found(e):
+    return render_template("errors/404.html"), 404
+
+
+@app.errorhandler(500)
+def internal_error(e):
+    return render_template("errors/500.html"), 500
 
 
 # ─────────────────────────────────────────────
@@ -56,10 +99,15 @@ def login():
     if request.method == "POST":
         username = request.form.get("username", "").strip()
         password = request.form.get("password", "").strip()
+        ip = request.remote_addr or ""
         user = db.login(username, password)
         if user:
+            session.permanent = True
             session["user"] = user
+            session["_last_active"] = datetime.now().timestamp()
+            db.log_login(username, True, ip)
             return redirect(url_for("index"))
+        db.log_login(username, False, ip)
         flash("用户名或密码错误", "danger")
     return render_template("login.html")
 
@@ -126,10 +174,12 @@ def submit():
         emp_current  = int(request.form.get("employees_current", 0))
         reason_type  = request.form.get("reason_type", "").strip() or None
         reason       = request.form.get("reason", "").strip() or None
+        save_draft   = request.form.get("action") == "draft"
 
         ok, msg = db.submit_report(
             user["enterprise_id"], period_id, emp_current,
-            reason_type, reason, user["username"]
+            reason_type, reason, user["username"],
+            save_as_draft=save_draft
         )
         flash(msg, "success" if ok else "danger")
         if ok:
@@ -287,14 +337,18 @@ def dashboard():
 
 @province_bp.route("/reports")
 def reports():
-    user = session["user"]
+    user      = session["user"]
     status    = request.args.get("status") or None
     city      = request.args.get("city") or None
     period_id = request.args.get("period_id", type=int)
-    reports   = db.get_all_reports(status, city, period_id)
+    page      = request.args.get("page", 1, type=int)
+    result    = db.get_all_reports(status, city, period_id, page=page, per_page=20)
     periods   = db.get_survey_periods()
     return render_template("province/reports.html",
-                           user=user, reports=reports, periods=periods,
+                           user=user,
+                           reports=result["items"],
+                           pagination=result,
+                           periods=periods,
                            filter_status=status, filter_city=city,
                            filter_period=period_id)
 
@@ -503,6 +557,92 @@ def export_csv():
         headers={"Content-Disposition": "attachment; filename=reports_export.csv"}
     )
     return response
+
+
+@province_bp.route("/export_xlsx")
+def export_xlsx():
+    """导出 Excel（.xlsx）格式报表，SRS §4.4 要求。"""
+    import openpyxl
+    from openpyxl.styles import Font, PatternFill, Alignment
+
+    status    = request.args.get("status") or None
+    city      = request.args.get("city") or None
+    period_id = request.args.get("period_id", type=int)
+    reports   = db.get_all_reports(status, city, period_id)
+
+    STATUS_ZH = {
+        "draft": "草稿", "submitted": "待市审",
+        "city_approved": "待省审", "rejected": "已退回",
+        "province_approved": "已通过",
+    }
+
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "报表数据"
+
+    headers = ["报表ID", "企业名称", "城市", "行业", "调查期",
+               "建档期人数", "调查期人数", "变动人数",
+               "减少类型", "减少原因", "状态", "提交时间", "审核意见"]
+    hdr_font  = Font(bold=True, color="FFFFFF")
+    hdr_fill  = PatternFill(start_color="0D6EFD", end_color="0D6EFD", fill_type="solid")
+    hdr_align = Alignment(horizontal="center", vertical="center")
+
+    for col_idx, h in enumerate(headers, 1):
+        cell = ws.cell(row=1, column=col_idx, value=h)
+        cell.font  = hdr_font
+        cell.fill  = hdr_fill
+        cell.alignment = hdr_align
+
+    for r_idx, r in enumerate(reports, 2):
+        diff = (r["employees_current"] or 0) - (r["employees_on_record"] or 0)
+        ws.append([
+            r["id"], r["enterprise_name"], r["city"], r["industry"],
+            r["period_name"], r["employees_on_record"], r["employees_current"],
+            diff, r["reason_type"] or "", r["reason"] or "",
+            STATUS_ZH.get(r["status"], r["status"]),
+            r["submitted_at"] or "", r["city_comment"] or "",
+        ])
+
+    # 自动列宽
+    col_widths = [8, 30, 8, 12, 20, 10, 10, 8, 12, 30, 8, 18, 20]
+    for i, w in enumerate(col_widths, 1):
+        ws.column_dimensions[openpyxl.utils.get_column_letter(i)].width = w
+
+    buf = io.BytesIO()
+    wb.save(buf)
+    buf.seek(0)
+    return Response(
+        buf.getvalue(),
+        mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": "attachment; filename=reports_export.xlsx"}
+    )
+
+
+@province_bp.route("/monitor")
+def monitor():
+    """系统监控页面，SRS §4.8 要求。"""
+    import psutil
+    cpu_percent = psutil.cpu_percent(interval=0.3)
+    mem = psutil.virtual_memory()
+    try:
+        disk = psutil.disk_usage("/" if os.name != "nt" else "C:\\")
+        disk_data = {
+            "percent": disk.percent,
+            "used_gb": round(disk.used / (1024 ** 3), 1),
+            "total_gb": round(disk.total / (1024 ** 3), 1),
+        }
+    except Exception:
+        disk_data = None
+
+    data = {
+        "cpu_percent": cpu_percent,
+        "mem_percent": mem.percent,
+        "mem_used_gb": round(mem.used / (1024 ** 3), 1),
+        "mem_total_gb": round(mem.total / (1024 ** 3), 1),
+        "disk": disk_data,
+        "checked_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+    }
+    return render_template("province/monitor.html", user=session["user"], data=data)
 
 
 @province_bp.route("/correct/<int:report_id>", methods=["GET", "POST"])
